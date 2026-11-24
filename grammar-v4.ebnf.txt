@@ -1,0 +1,181 @@
+(* ===================================================================
+   MiniC - Reference Grammar (version 4)          file: docs/grammar.ebnf
+   -------------------------------------------------------------------
+   Notation
+     UPPERCASE      terminal (token category produced by the scanner)
+     CamelCase      non-terminal
+     { X }          zero or more X
+     [ X ]          optional X
+     ( A | B )      grouping / choice
+   Expression rules are written in the usual LEFT-RECURSIVE form on
+   purpose (this is the "reference" grammar). grammar_ll1.bnf contains
+   the transformed grammar that the recursive-descent parser follows.
+
+   Tokens (see scanner_tokens.md):
+     KW_INT KW_BOOL KW_VOID KW_FINAL KW_IF KW_ELSE KW_WHILE KW_FOR
+     KW_RETURN KW_PRINT KW_TRUE KW_FALSE KW_AND KW_OR KW_NOT
+     KW_BREAK KW_CONTINUE
+     ASSIGN EQ NE LT LE GT GE PLUS MINUS STAR SLASH PERCENT INC DEC
+     LPAREN RPAREN LBRACK RBRACK LBRACE RBRACE SEMICOLON COMMA
+     IDENT INT_LITERAL STRING_LITERAL (new)  EOF
+   Comments (// and /* */) and whitespace are removed by the scanner.
+   =================================================================== *)
+
+(* ---------- Program & top level ---------- *)
+Program      ::= { GlobalDecl | FunctionDecl } EOF ;
+GlobalDecl   ::= VarDecl | ConstDecl ;
+
+(* ---------- Types ---------- *)
+Type         ::= KW_INT | KW_BOOL ;
+ReturnType   ::= Type | KW_VOID ;            (* void only as a return type *)
+
+(* ---------- Declarations ---------- *)
+VarDecl      ::= Type IDENT [ LBRACK INT_LITERAL RBRACK ] [ ASSIGN Initializer ] SEMICOLON ;
+Initializer  ::= Expr | ArrayInit ;
+ArrayInit    ::= LBRACE Expr { COMMA Expr } RBRACE ;
+ConstDecl    ::= KW_FINAL Type IDENT ASSIGN Expr SEMICOLON ;
+
+FunctionDecl ::= ReturnType IDENT LPAREN [ ParamList ] RPAREN Block ;
+ParamList    ::= Param { COMMA Param } ;
+Param        ::= Type IDENT ;
+
+(* ---------- Statements ---------- *)
+Block        ::= LBRACE { Statement } RBRACE ;
+
+Statement    ::= VarDecl
+               | ConstDecl
+               | AssignStmt
+               | IfStmt
+               | WhileStmt
+               | ForStmt
+               | ReturnStmt
+               | PrintStmt
+               | BreakStmt
+               | ContinueStmt
+               | Block
+               | ExprStmt ;
+
+Assign       ::= LValue ASSIGN Expr ;
+LValue       ::= IDENT [ LBRACK Expr RBRACK ] ;
+
+AssignStmt   ::= Assign SEMICOLON ;
+ExprStmt     ::= Expr SEMICOLON ;     (* calls, i++, ++i, ... *)
+ReturnStmt   ::= KW_RETURN [ Expr ] SEMICOLON ;
+PrintStmt    ::= KW_PRINT Expr SEMICOLON ;
+BreakStmt    ::= KW_BREAK SEMICOLON ;
+ContinueStmt ::= KW_CONTINUE SEMICOLON ;
+
+IfStmt       ::= KW_IF LPAREN Expr RPAREN Statement [ KW_ELSE Statement ] ;
+(* "else" binds to the NEAREST unmatched "if" *)
+
+WhileStmt    ::= KW_WHILE LPAREN Expr RPAREN Block ;
+
+ForStmt      ::= KW_FOR LPAREN [ ForInit ] SEMICOLON [ Expr ] SEMICOLON [ ForPost ] RPAREN Block ;
+ForInit      ::= Type IDENT [ ASSIGN Expr ] | Assign ;
+ForPost      ::= Assign | Expr ;   (* x = x + 1 | i++ | --i | f(i) *)
+
+(* ---------- Expressions (left-recursive, lowest precedence first) ---------- *)
+Expr         ::= OrExpr ;
+OrExpr       ::= OrExpr  KW_OR  AndExpr | AndExpr ;
+AndExpr      ::= AndExpr KW_AND EqExpr  | EqExpr ;
+EqExpr       ::= EqExpr  ( EQ | NE ) RelExpr | RelExpr ;
+RelExpr      ::= RelExpr ( LT | LE | GT | GE ) AddExpr | AddExpr ;
+AddExpr      ::= AddExpr ( PLUS | MINUS ) MulExpr | MulExpr ;
+MulExpr      ::= MulExpr ( STAR | SLASH | PERCENT ) UnaryExpr | UnaryExpr ;
+UnaryExpr    ::= ( KW_NOT | MINUS | INC | DEC ) UnaryExpr | PostfixExpr ;
+PostfixExpr  ::= Primary [ INC | DEC ] ;
+(* operand of prefix/postfix ++ -- must be an LValue (semantic check) *)
+Primary      ::= INT_LITERAL
+               | STRING_LITERAL
+               | KW_TRUE
+               | KW_FALSE
+               | IDENT
+               | CallExpr
+               | IDENT LBRACK Expr RBRACK
+               | LPAREN Expr RPAREN ;
+CallExpr     ::= IDENT LPAREN [ ArgList ] RPAREN ;
+ArgList      ::= Expr { COMMA Expr } ;
+
+(* ===================================================================
+   DESIGN DECISIONS (each one with an example)
+   -------------------------------------------------------------------
+   D1  print
+       print x;   print(x);   print(a + 1);   print("Hello");   -> all valid
+       "print(x)" is simply print + parenthesised Expr (no extra rule).
+       STRING_LITERAL is a Primary only for the parser's convenience;
+       SEMANTIC rule: a string may appear ONLY as the direct argument
+       of print.   x = "a";   y = "a" + 1;   -> semantic errors.
+
+   D2  Bodies (same as the project grammar: body = any Statement)
+       if (c) x = 1;                valid
+       if (c) { x = 1; y = 2; }     valid
+       if (c) int x = 1;            valid syntax (x lives in an implicit
+                                    scope of the body and is invisible after)
+       if (a) if (b) x=1; else y=2; valid; else belongs to the NEAREST if
+       else if (...) {...}          valid ("elseif" as ONE keyword does not exist)
+       while / for bodies MUST be blocks (team rule, stricter than the
+       project grammar; relax by replacing Block with Statement).
+       Nested loops are fully supported:
+           for (int i=0;i<3;i++) { for (int j=0;j<3;j++) { ... } }
+       In the AST the body of if / else / while / for is always a Block
+       (wrap a single statement).
+
+   D3  ++ and -- : prefix AND postfix, usable as statements and in expressions
+       i++;   ++i;   a[2]--;   y = x++;   z = ++i + 1;      valid
+       value of  i++  = OLD value, then i grows by one
+       value of  ++i  = NEW value (i grows first)
+           i = 5;  z = i++ + 1;  ->  z = 6, i = 6
+           i = 5;  z = ++i + 1;  ->  z = 7, i = 6
+       5++;   ++(a+b);   i++ ++;   ++i++;    semantic errors
+                                   (operand must be an int, non-final LValue)
+       Write  x - -y  with a space:  x--y  is scanned as  x -- y.
+       For-loop third part = any assignment or expression:
+           i++    --i    i = i + 2    a[k] = a[k] * 2    f(i)
+
+   D4  Expression statements (as in the project: ExprStmt ::= Expr ";")
+       foo(1,2);   i++;   ++i;   valid
+       x + 1;   5;   parse OK (useless but legal; a warning is optional)
+       a + b = 3;   5 = x;   syntax error: "invalid assignment target"
+                             (left side of = must be IDENT or IDENT[Expr])
+
+   D5  Arrays
+       int a[3];   int a[3] = {1,2,3};   bool f[2] = {true,false};  valid
+       int a[];  int a[n];  int a[2][3];     syntax error (size = literal)
+       int a[3] = 5;    parses; SEMANTIC error: scalar value for an array
+       int x = {1,2};   parses; SEMANTIC error: list for a scalar variable
+       int a[3] = {};  {1,2,};               syntax error
+       SEMANTIC: size > 0; list length <= size (proposal: shorter list
+       fills the rest with 0 / false; longer list is an error).
+       Arrays cannot be passed as parameters and cannot be final.
+
+   D6  final
+       final int MAX = 100;  valid       final int a[3] = {...};  syntax error
+       final x;  (no initializer)        syntax error
+
+   D7  void
+       void f() {...}  valid     void x;  /  f(void x)  syntax error
+
+   D8  for header
+       for (;;) {...}  valid (all three parts optional)
+       for (int i = 0; i < 5; i++) {...}
+       for (i = 0; i < 5; i = i + 2) {...}
+       for (int i = 0, j = 1; ...)   syntax error
+       a variable declared in ForInit lives in a scope that wraps the
+       loop; using it after the loop is a semantic error.
+
+   D9  Precedence of unary operators (higher than * / %)
+       not a == b   parses as  (not a) == b   (semantic error if a is int)
+       -x * y       parses as  (-x) * y
+       a < b < c    parses (left-assoc) but is a semantic error
+
+   D10 Top level contains only declarations and functions
+       start();  at file level   -> syntax error
+       int r = sum(1,2);  as a GLOBAL initializer: parses; whether it is
+       allowed is a SEMANTIC decision (proposal: global initializers must
+       be constant expressions).
+
+   D11 Only and / or / not are official. && || ! are not supported.
+
+   D12 Functions cannot be nested. Local declarations may appear anywhere
+       inside a block; "use before declaration" is a semantic error.
+   =================================================================== *)
