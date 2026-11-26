@@ -60,3 +60,18 @@ g++ -std=c++17 -Iinclude src/scanner.cpp examples/scanner_demo.cpp -o scanner_de
 g++ -std=c++17 -Iinclude src/scanner.cpp tests/scanner_tests.cpp -o scanner_tests.exe
 .\scanner_tests.exe
 ```
+## Scanner file-mode results
+
+Build and run from the repository root in Git Bash:
+
+```bash
+g++ -std=c++17 -Iinclude src/scanner.cpp examples/scanner_demo.cpp -o scanner_demo.exe
+./scanner_demo.exe --file tests/integration/demo_valid.mc
+```
+
+| Input file in `tests/integration/` | Observed scanner result |
+|---|---|
+| `demo_valid.mc` | Tokenized successfully through `EOF` at 5:1. |
+| `demo_type_error.mc` | Tokenized successfully through `EOF` at 5:1. The type mismatch is checked during semantic analysis. |
+| `bad_character.mc` | `Unexpected character at 1:9` |
+| `unclosed_comment.mc` | `Unterminated comment at 1:12` |
