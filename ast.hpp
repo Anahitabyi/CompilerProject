@@ -126,14 +126,14 @@ struct IfStmt : Stmt {
 };
 struct WhileStmt : Stmt {
     ExprPtr cond;
-    std::unique_ptr<Block> body;
+    StmtPtr body;                       // any Statement (V9); a Block only if written with braces
     WhileStmt() : Stmt(NodeKind::WhileStmt) {}
 };
 struct ForStmt : Stmt {
     StmtPtr init;                       // VarDecl, AssignStmt or null
     ExprPtr cond;                       // may be null
     StmtPtr post;                       // AssignStmt, ExprStmt or null
-    std::unique_ptr<Block> body;
+    StmtPtr body;                       // any Statement (V9)
     ForStmt() : Stmt(NodeKind::ForStmt) {}
 };
 struct ReturnStmt : Stmt {

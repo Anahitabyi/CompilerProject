@@ -1,7 +1,7 @@
 # قرارداد AST میان Parser (نفر ۲) و تحلیل معنایی (نفر ۳)
 
-نسخه: MiniC V8 · فایل‌های مرجع: `include/minic/ast.hpp`، `include/minic/parser.hpp`
-گرامر: `MiniC\_V8\_Grammar.ebnf` (مرجع) و `MiniC\_V8\_Parser.bnf` (LL(1))
+نسخه: MiniC V9 · فایل‌های مرجع: `include/minic/ast.hpp`، `include/minic/parser.hpp`
+گرامر: `MiniC\_V9\_Grammar.ebnf` (مرجع) و `MiniC\_V9\_Parser.bnf` (LL(1))
 
 ## ۱. نحوهٔ استفاده
 
@@ -32,8 +32,8 @@ else { analyze(\*r.ast); }                      // r.ast از نوع std::unique
 |`AssignStmt`|`target`, `value`|`target` همیشه `Identifier` یا `ArrayAccess` است|
 |`ExprStmt`|`expr`|فراخوانی، `i++` و مانند آن|
 |`IfStmt`|`cond`, `thenBranch`, `elseBranch`|هر دو شاخه هر `Stmt` ی هستند (لزوماً `Block` نه). `else if` = `IfStmt` در `elseBranch`|
-|`WhileStmt`|`cond`, `body`|`body` همیشه `Block`|
-|`ForStmt`|`init`, `cond`, `post`, `body`|`init`: `VarDecl` / `AssignStmt` / null. `cond`: ممکن است null (یعنی همیشه درست). `post`: `AssignStmt` / `ExprStmt` / null. `body` همیشه `Block`|
+|`WhileStmt`|`cond`, `body`|`body` هر `Stmt` ی است (`Block` فقط وقتی در متن آکولاد هست)|
+|`ForStmt`|`init`, `cond`, `post`, `body`|`init`: `VarDecl` / `AssignStmt` / null. `cond`: ممکن است null (یعنی همیشه درست). `post`: `AssignStmt` / `ExprStmt` / null. `body` هر `Stmt` ی است (مثل `WhileStmt`)|
 |`ReturnStmt`|`value`|null برای `return;`|
 |`PrintStmt`|`expr`||
 |`BreakStmt`, `ContinueStmt`|-||
@@ -59,7 +59,7 @@ else { analyze(\*r.ast); }                      // r.ast از نوع std::unique
 2. عملگرهای دودویی چپ‌شرکت‌پذیرند: `8 - 3 - 2` یعنی `(8 - 3) - 2`.
 3. dangling else: `else` به نزدیک‌ترین `if` بدون `else` وصل است.
 4. `final` فقط با `ConstDecl` نشان داده می‌شود.
-5. بدنهٔ `if` ممکن است یک `VarDecl` باشد (`if (c) int x = 1;`).
+5. بدنهٔ `if`، `else`، `while` و `for` هر Statementی است و در Block پیچیده نمی‌شود. ممکن است یک `VarDecl` هم باشد (`if (c) int x = 1;`، `while (c) int y = 2;`).
 6. `print(x);` و `print x;` یک درخت دارند: `PrintStmt(x)`.
 7. `-x` فقط `UnaryExpr(Neg)` است. لیترال منفی وجود ندارد.
 
@@ -69,7 +69,7 @@ else { analyze(\*r.ast); }                      // r.ast از نوع std::unique
 * بعد از یک primary حداکثر یک `++` یا `--` پسوندی می‌آید.
 * `void` فقط نوع بازگشتی است. آرایه پارامتر یا `final` نمی‌شود.
 * اندازهٔ آرایه یک `INT\_LITERAL` است. `final` همیشه مقدار اولیه دارد.
-* بدنهٔ `while` و `for` همیشه `Block` است. توابع تودرتو نداریم.
+* توابع تودرتو نداریم. بدنهٔ `if`/`else`/`while`/`for` همیشه وجود دارد (`while (c)` بدون دستور بعدی خطای نحوی است).
 * در `for`، init حداکثر یک تعریف یا یک انتساب است.
 
 ## ۵. بررسی‌هایی که با نفر ۳ است
@@ -78,7 +78,7 @@ else { analyze(\*r.ast); }                      // r.ast از نوع std::unique
 * حوزه‌ها:
 
   * بلوک جدید، پارامترهای تابع، و `for` (متغیر init فقط در همان `for` معتبر است).
-  * بدنهٔ `if` و `else` بدون آکولاد حوزهٔ ضمنی دارد.
+  * بدنهٔ `if`، `else`، `while` و `for` که Block نیست حوزهٔ ضمنی دارد.
 * `hasInitList`:
 
   * لیست برای اسکالر و مقدار اسکالر برای آرایه خطاست.
@@ -170,7 +170,7 @@ if (a) if (b) x = 1; else y = 2;
 |موضوع|پیشنهاد فعلی|
 |-|-|
 |نوع `annotatedType`|رشته (`"int"`, `"bool"`, `"void"`)|
-|حوزهٔ ضمنی بدنهٔ بدون آکولاد `if`|push قبل از بدنه، pop بعد از آن (و بعد از `else`)|
+|حوزهٔ ضمنی بدنهٔ بدون آکولاد `if` / `else` / `while` / `for`|push قبل از بدنه، pop بعد از آن. در `for` حوزهٔ بدنه داخل حوزهٔ سرآیند است|
 |لیست مقدار اولیهٔ بلندتر از آرایه|خطای معنایی|
 |مقدار اولیهٔ سراسری|فقط عبارت ثابت (لیترال و عملگرها روی لیترال)|
 |تبدیل مقدار `Literal` به عدد|با نفر ۳|

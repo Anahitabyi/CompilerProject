@@ -1,6 +1,7 @@
-// parser.cpp - recursive-descent parser for MiniC V8 (Person 2).
-// One function per nonterminal of MiniC_V8_Parser.bnf.
+// parser.cpp - recursive-descent parser for MiniC V9 (Person 2).
+// One function per nonterminal of MiniC_V9_Parser.bnf.
 //   P1 dangling else : parseIf always takes "else" when it sees it
+//                      (loops are transparent: their body is a Statement)
 //   P2 assignment    : left side checked after "=" (parseExprOrAssign)
 //   P3 AST building  : every *Tail rule is a left-to-right loop
 // Error recovery: panic mode. A failed statement is skipped up to ';'
@@ -305,7 +306,7 @@ private:
         expect("LPAREN");
         n->cond = parseExpr();
         expect("RPAREN");
-        n->body = parseBlock();
+        n->body = parseStatement();       // V9: any Statement
         return n;
     }
 
@@ -347,7 +348,7 @@ private:
         expect("SEMICOLON");
         if (!at("RPAREN")) n->post = parseExprOrAssign(); // ForPostOpt
         expect("RPAREN");
-        n->body = parseBlock();
+        n->body = parseStatement();                       // V9: any Statement
         return n;
     }
 

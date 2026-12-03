@@ -1,4 +1,4 @@
-// parser_tests.cpp  -  Person 2 (Parser + AST) stand-alone tests.  Grammar: MiniC V8.
+// parser_tests.cpp  -  Person 2 (Parser + AST) stand-alone tests.  Grammar: MiniC V9.
 // They do NOT use the scanner: tokens are written by hand as text, so the
 // parser can be tested before it is connected to Person 1's Lexer.
 //
@@ -41,8 +41,9 @@ static Result run(const std::vector<minic::Token>& tokens) {
    (Func ret name (params (int a) (bool b)) (Block ...))
    (Block s...)  (Assign target e)  (ExprStmt e)  (Print e)  (Return [e])
    (Break) (Continue)  (If c then [else])  (While c body)
-       V8: the then / else parts of an If are ANY Statement, dumped as parsed
-       (nothing is wrapped in a Block); "else if" is an If in the else slot.
+       V9: the then / else parts of an If and the bodies of While / For are ANY
+       Statement, dumped as parsed (nothing is wrapped in a Block);
+       "else if" is an If in the else slot.
    (For init cond post body)   with  _  for a missing part
        for-init / for-post are dumped WITHOUT ExprStmt: (VarDecl ..), (Assign ..), (post++ i)
    Expressions: x   5   true   "str"   (+ a b) (- a b) (* ..) (/ ..) (% ..)
@@ -256,7 +257,7 @@ int main() {
               "KW_IF LPAREN IDENT:a RPAREN LBRACE RBRACE KW_IF LPAREN IDENT:b RPAREN LBRACE RBRACE",
               "(If a (Block)) (If b (Block))");
 
-    // ---- V8: unbraced bodies are legal; else binds to the NEAREST if ----
+    // ---- V8/V9: unbraced bodies are legal; else binds to the NEAREST if ----
     checkStmt("if without braces",
               "KW_IF LPAREN IDENT:a RPAREN IDENT:x ASSIGN INT_LITERAL:1 SEMICOLON",
               "(If a (Assign x 1))");
@@ -311,6 +312,41 @@ int main() {
               "KW_WHILE LPAREN KW_TRUE RPAREN LBRACE KW_WHILE LPAREN KW_FALSE RPAREN LBRACE KW_BREAK SEMICOLON RBRACE RBRACE",
               "(While true (Block (While false (Block (Break)))))");
 
+    // ---- V9: while / for bodies are any Statement ----
+    checkStmt("while without braces",
+              "KW_WHILE LPAREN IDENT:x LT INT_LITERAL:3 RPAREN IDENT:x INC SEMICOLON",
+              "(While (< x 3) (ExprStmt (post++ x)))");
+    checkStmt("for without braces",
+              "KW_FOR LPAREN KW_INT IDENT:i ASSIGN INT_LITERAL:0 SEMICOLON IDENT:i LT INT_LITERAL:3 SEMICOLON IDENT:i INC RPAREN "
+              "IDENT:s ASSIGN IDENT:s PLUS IDENT:i SEMICOLON",
+              "(For (VarDecl int i 0) (< i 3) (post++ i) (Assign s (+ s i)))");
+    checkStmt("nested loops without braces",
+              "KW_WHILE LPAREN IDENT:a RPAREN KW_WHILE LPAREN IDENT:b RPAREN IDENT:x INC SEMICOLON",
+              "(While a (While b (ExprStmt (post++ x))))");
+    checkStmt("declaration as loop body (scope is a semantic matter)",
+              "KW_WHILE LPAREN IDENT:c RPAREN KW_INT IDENT:x ASSIGN INT_LITERAL:1 SEMICOLON",
+              "(While c (VarDecl int x 1))");
+    checkStmt("if whose then-part is an unbraced while, then else",
+              "KW_IF LPAREN IDENT:a RPAREN KW_WHILE LPAREN IDENT:b RPAREN IDENT:x INC SEMICOLON "
+              "KW_ELSE IDENT:y ASSIGN INT_LITERAL:1 SEMICOLON",
+              "(If a (While b (ExprStmt (post++ x))) (Assign y 1))");
+    checkStmt("DANGLING ELSE THROUGH A WHILE: else goes to the inner if",
+              "KW_IF LPAREN IDENT:a RPAREN KW_WHILE LPAREN IDENT:b RPAREN KW_IF LPAREN IDENT:c RPAREN "
+              "IDENT:x ASSIGN INT_LITERAL:1 SEMICOLON KW_ELSE IDENT:y ASSIGN INT_LITERAL:2 SEMICOLON",
+              "(If a (While b (If c (Assign x 1) (Assign y 2))))");
+    checkStmt("DANGLING ELSE THROUGH A FOR: else goes to the inner if",
+              "KW_IF LPAREN IDENT:a RPAREN KW_FOR LPAREN SEMICOLON SEMICOLON RPAREN KW_IF LPAREN IDENT:c RPAREN "
+              "IDENT:x ASSIGN INT_LITERAL:1 SEMICOLON KW_ELSE IDENT:y ASSIGN INT_LITERAL:2 SEMICOLON",
+              "(If a (For _ _ _ (If c (Assign x 1) (Assign y 2))))");
+    checkStmt("DANGLING ELSE THROUGH A WHILE: second else goes to the outer if",
+              "KW_IF LPAREN IDENT:a RPAREN KW_WHILE LPAREN IDENT:b RPAREN KW_IF LPAREN IDENT:c RPAREN "
+              "IDENT:x ASSIGN INT_LITERAL:1 SEMICOLON KW_ELSE IDENT:y ASSIGN INT_LITERAL:2 SEMICOLON "
+              "KW_ELSE IDENT:z ASSIGN INT_LITERAL:3 SEMICOLON",
+              "(If a (While b (If c (Assign x 1) (Assign y 2))) (Assign z 3))");
+    checkStmt("loop inside else without braces",
+              "KW_IF LPAREN IDENT:a RPAREN LBRACE RBRACE KW_ELSE KW_WHILE LPAREN IDENT:b RPAREN IDENT:x INC SEMICOLON",
+              "(If a (Block) (While b (ExprStmt (post++ x))))");
+
     // ================= 7. accepted by the parser, rejected later by semantics =================
     checkStmt("x = \"a\" parses (semantic error later)",
               "IDENT:x ASSIGN STRING_LITERAL:\"a\" SEMICOLON", "(Assign x \"a\")");
@@ -349,8 +385,12 @@ int main() {
                    "KW_ELSE LBRACE RBRACE", 1);
     checkStmtError("if without parentheses",
                    "KW_IF IDENT:a LBRACE RBRACE", 2);
-    checkStmtError("while without braces",
-                   "KW_WHILE LPAREN IDENT:x RPAREN IDENT:y ASSIGN INT_LITERAL:1 SEMICOLON", 5);
+    checkStmtError("while without a body (error at the closing '}')",
+                   "KW_WHILE LPAREN IDENT:x RPAREN", 5);
+    checkStmtError("while followed directly by else",
+                   "KW_WHILE LPAREN IDENT:x RPAREN KW_ELSE", 5);
+    checkStmtError("for without a body (error at the closing '}')",
+                   "KW_FOR LPAREN SEMICOLON SEMICOLON RPAREN", 6);
     checkStmtError("else with nothing after it (error at the closing '}')",
                    "KW_IF LPAREN IDENT:a RPAREN LBRACE RBRACE KW_ELSE", 8);
     checkStmtError("missing expression after '='",
