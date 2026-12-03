@@ -1,4 +1,4 @@
-# MiniC Version 8 - Reference Grammar
+# MiniC Version 10 - Reference Grammar
 
 # --------------------------------------------------------------------
 # 1. Lexical terminals  (token categories = scanner_tokens.md)
@@ -36,14 +36,28 @@ Param         ::= Type IDENT ;
 # --------------------------------------------------------------------
 Block         ::= LBRACE { Statement } RBRACE ;
 
-Statement     ::= KW_IF LPAREN Expr RPAREN Statement
-                | KW_IF LPAREN Expr RPAREN WithElse KW_ELSE Statement
+# Headers: everything of a compound statement except its body.
+IfHeader      ::= KW_IF LPAREN Expr RPAREN ;
+WhileHeader   ::= KW_WHILE LPAREN Expr RPAREN ;
+ForHeader     ::= KW_FOR LPAREN [ ForInit ] SEMICOLON [ Expr ] SEMICOLON [ ForPost ] RPAREN ;
+
+# Statement may still contain an if without else ("open" statement).
+Statement     ::= IfHeader Statement
+                | IfHeader WithElse KW_ELSE Statement
+                | WhileHeader Statement
+                | ForHeader Statement
                 | OtherStatement ;
 
-WithElse      ::= KW_IF LPAREN Expr RPAREN WithElse KW_ELSE WithElse
+# WithElse is "closed": every if inside it already has its else, and a loop
+# inside it may only have a closed body. An open statement can therefore never
+# stand between an if and its else, which is what makes the grammar
+# unambiguous.
+WithElse      ::= IfHeader WithElse KW_ELSE WithElse
+                | WhileHeader WithElse
+                | ForHeader WithElse
                 | OtherStatement ;
 
-OtherStatement ::= VarDecl | ConstDecl | AssignStmt | WhileStmt | ForStmt
+OtherStatement ::= VarDecl | ConstDecl | AssignStmt
                  | ReturnStmt | PrintStmt | BreakStmt | ContinueStmt
                  | Block | ExprStmt ;
 
@@ -51,10 +65,9 @@ AssignStmt    ::= Assign SEMICOLON ;
 Assign        ::= LValue ASSIGN Expr ;
 LValue        ::= IDENT | IDENT LBRACK Expr RBRACK ;
 ExprStmt      ::= Expr SEMICOLON ;
-WhileStmt     ::= KW_WHILE LPAREN Expr RPAREN Block ;
-ForStmt       ::= KW_FOR LPAREN [ ForInit ] SEMICOLON [ Expr ] SEMICOLON [ ForPost ] RPAREN Block ;
 ForInit       ::= Type IDENT [ ASSIGN Expr ] | Assign ;
-ForPost       ::= Assign | Expr ;
+ForPost       ::= LValue ( INC | DEC | ASSIGN Expr )     # i++  i--  a[k]++  i = i + 2
+                | ( INC | DEC ) LValue ;                 # ++i  --i
 ReturnStmt    ::= KW_RETURN [ Expr ] SEMICOLON ;
 PrintStmt     ::= KW_PRINT Expr SEMICOLON ;
 BreakStmt     ::= KW_BREAK SEMICOLON ;
@@ -77,48 +90,3 @@ Primary       ::= INT_LITERAL | STRING_LITERAL | KW_TRUE | KW_FALSE
                 | LPAREN Expr RPAREN ;
 CallExpr      ::= IDENT LPAREN [ ArgList ] RPAREN ;
 ArgList       ::= Expr { COMMA Expr } ;
-
-# --------------------------------------------------------------------
-# 5. Constraints
-# --------------------------------------------------------------------
-#
-# 5.1 Enforced by the grammar itself  -> SYNTAX errors
-#   - void only as a function return type (Type has no void).
-#   - Arrays are one-dimensional with an integer-literal size: int a[3];
-#     int a[]; int a[n]; int a[2][3]; are syntax errors.
-#   - Arrays are not parameters (Param ::= Type IDENT) and not final
-#     (ConstDecl has no array suffix).
-#   - final requires an initializer.
-#   - At most one postfix ++/-- after a primary:  i++ ++;  is a syntax error.
-#   - while / for bodies are Blocks.
-#   - A for-init holds at most one declaration or assignment.
-#   - Function declarations are only top-level (no nesting).
-#   - Array list initializers are non-empty, without trailing comma.
-#   - File level holds only declarations and functions
-#     (start(); at file level is a syntax error).
-#
-# 5.2 Enforced by the parser as a context check  -> SYNTAX error
-#   - The left side of "=" must be IDENT or IDENT[Expr] written without
-#     parentheses (5 = x; a+b = 3; (x) = 5; f(1) = 2; x++ = 1; are
-#     "invalid assignment target", reported at the '=' token).
-#     The LL(1) grammar parses the left side as an Expr first, so this
-#     check lives in the parser (see MiniC_V8_Parser.bnf, rule P2).
-#
-# 5.3 Enforced by semantic analysis  -> SEMANTIC errors
-#   - STRING_LITERAL is legal only as the direct expression of print.
-#   - Array size > 0; initializer list length <= size; missing elements
-#     are padded with 0 / false.
-#   - Scalar initializer for an array (int a[3] = 5;) and list initializer
-#     for a scalar (int x = {1,2};) are errors.
-#   - Using an array name without an index is an error.
-#   - Global initializers must be constant expressions.
-#   - Assignment target must be modifiable (not final); ++/-- operands
-#     must be modifiable int lvalues (5++; ++(a+b); ++i++; are errors).
-#   - Declaration before use; no redeclaration in the same scope; shadowing
-#     in inner scopes is allowed; a for-init declaration is scoped to the
-#     for statement.
-#   - break / continue only inside loops.
-#   - if / while / for conditions must be bool.
-#   - Types of operators, assignments, calls (count and types of
-#     arguments), return statements (return; in void, return e; in
-#     non-void functions) are checked.

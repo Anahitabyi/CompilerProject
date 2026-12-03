@@ -1,5 +1,5 @@
 (* ===================================================================
-   MiniC Version 9 - LL(1) Grammar for the recursive-descent parser
+   MiniC Version 10 - LL(1) Grammar for the recursive-descent parser
    =================================================================== *)
 
 (* ---------- Program and declarations ---------- *)
@@ -62,7 +62,11 @@ ForInit          ::= Type IDENT ForInitValueOpt
 ForInitValueOpt  ::= ASSIGN Expr | eps ;
 LValueTail       ::= LBRACK Expr RBRACK | eps ;
 ExprOpt          ::= Expr | eps ;
-ForPostOpt       ::= ExprOrAssign | eps ;
+ForPostOpt       ::= ForPost | eps ;
+ForPost          ::= IDENT LValueTail PostTail        (* i++  i--  a[k]++  i = i + 2 *)
+                   | INC IDENT LValueTail             (* ++i  *)
+                   | DEC IDENT LValueTail ;           (* --i  *)
+PostTail         ::= INC | DEC | ASSIGN Expr ;
 
 ReturnStmt       ::= KW_RETURN ExprOpt SEMICOLON ;
 PrintStmt        ::= KW_PRINT Expr SEMICOLON ;
@@ -98,36 +102,3 @@ IdentifierTail   ::= LPAREN ArgListOpt RPAREN     (* call  *)
 ArgListOpt       ::= ArgList | eps ;
 ArgList          ::= Expr ArgListTail ;
 ArgListTail      ::= COMMA Expr ArgListTail | eps ;
-
-(* ===================================================================
-   PARSER RULES (not expressible in the productions)
-
-   P1  Dangling else (the only FIRST+ conflict)
-       FIRST+(ElseOpt -> KW_ELSE Statement) = { KW_ELSE }
-       FIRST+(ElseOpt -> eps) = FOLLOW(ElseOpt) contains KW_ELSE
-       Policy: in parseIf, after the then-Statement, if the lookahead is
-       KW_ELSE, ALWAYS take the first production. Because the innermost
-       parseIf runs first, the else binds to the nearest unmatched if.
-       Loops are transparent: while and for contain a Statement, so
-           if (a) while (b) if (c) x = 1; else y = 2;
-       gives the else to "if (c)": the recursive calls are
-       parseIf(a) -> parseStatement -> parseWhile -> parseStatement ->
-       parseIf(c), and parseIf(c) is the first to see KW_ELSE.
-       This is exactly the language of Statement / WithElse in
-       MiniC_V9_Grammar.ebnf (the loop rules there have a closed body inside
-       WithElse). In the parsing table the cell (ElseOpt, KW_ELSE) lists both
-       productions; the parser uses the first one.
-
-   P2  Assignment target
-       After ExprOrAssign sees ASSIGN, the left Expr must be an
-       Identifier or ArrayAccess AST node whose first token was IDENT
-       (so (x) = 5 is rejected). Otherwise: syntax error
-       "invalid assignment target" at the ASSIGN token.
-
-   P3  AST building
-       Each *Tail is folded in a loop from left to right, so
-       8 - 3 - 2 becomes (8 - 3) - 2. Parentheses leave no node.
-       The else slot of an If node holds a Statement; "else if" is an If.
-       The body of If / While / For is stored exactly as parsed (a Block
-       only when the source has braces).
-   =================================================================== *)

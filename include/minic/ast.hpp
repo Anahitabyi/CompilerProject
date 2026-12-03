@@ -1,6 +1,3 @@
-// ast.hpp - MiniC abstract syntax tree (Person 2).
-// Every node keeps line/column. Expr nodes have two slots that Person 3
-// (semantic analysis) fills in: annotatedType and symbol.
 #pragma once
 #include <memory>
 #include <string>
@@ -120,20 +117,20 @@ struct ExprStmt : Stmt {
 };
 struct IfStmt : Stmt {
     ExprPtr cond;
-    StmtPtr thenBranch;                 // any Statement (V8)
+    StmtPtr thenBranch;
     StmtPtr elseBranch;                 // null, or any Statement ("else if" = IfStmt)
     IfStmt() : Stmt(NodeKind::IfStmt) {}
 };
 struct WhileStmt : Stmt {
     ExprPtr cond;
-    StmtPtr body;                       // any Statement (V9); a Block only if written with braces
+    StmtPtr body;
     WhileStmt() : Stmt(NodeKind::WhileStmt) {}
 };
 struct ForStmt : Stmt {
     StmtPtr init;                       // VarDecl, AssignStmt or null
     ExprPtr cond;                       // may be null
     StmtPtr post;                       // AssignStmt, ExprStmt or null
-    StmtPtr body;                       // any Statement (V9)
+    StmtPtr body;
     ForStmt() : Stmt(NodeKind::ForStmt) {}
 };
 struct ReturnStmt : Stmt {
@@ -152,4 +149,4 @@ struct Program : Node {
     Program() : Node(NodeKind::Program) {}
 };
 
-}  // namespace minic
+}

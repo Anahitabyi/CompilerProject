@@ -1,18 +1,17 @@
-// parser.hpp - public interface of the MiniC parser (Person 2).
 #pragma once
 #include <memory>
 #include <string>
 #include <vector>
 
 #include "minic/ast.hpp"
-#include "minic/scanner.hpp"   // minic::Token { category, lexeme, line, column }
+#include "minic/scanner.hpp"
 
 namespace minic {
 
 struct ParseError {
     int line;
     int column;
-    std::string message;        // e.g. "expected ';', found '}'"
+    std::string message;
 };
 
 struct ParseResult {
@@ -20,10 +19,10 @@ struct ParseResult {
     std::vector<ParseError> errors;     // all syntax errors found (panic-mode recovery)
 };
 
-// Parses a token stream (the last token should be EOF) following MiniC_V8_Parser.bnf.
+// Parses a token stream (the last token should be EOF)
 ParseResult parse(const std::vector<Token>& tokens);
 
-// S-expression text of a tree (format documented in tests/parser_tests.cpp).
+// S-expression text of a tree
 std::string dump(const Node& node);
 
-}  // namespace minic
+}

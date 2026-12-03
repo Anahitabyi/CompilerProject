@@ -1,4 +1,3 @@
-// ast_dump.cpp - S-expression printer for the AST (format: see tests/parser_tests.cpp).
 #include <string>
 
 #include "minic/parser.hpp"
@@ -122,8 +121,8 @@ std::string d(const Node& n) {
     return "?";
 }
 
-}  // namespace
+}
 
 std::string dump(const Node& node) { return d(node); }
 
-}  // namespace minic
+}
