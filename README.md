@@ -31,18 +31,19 @@ Source commit: `794186c` on Shima's branch.
 
 ### Worked example
 
-ForPostOpt expands to ForPost or eps. ForPost starts with IDENT, INC or DEC.
-Thus FIRST(ForPostOpt) = { IDENT, INC, DEC, eps }.
-RPAREN immediately follows ForPostOpt, so FOLLOW(ForPostOpt) = { RPAREN }.
-On RPAREN, select eps. Prefix ++ and -- are intentional extensions.
+`ForPostOpt` expands to `ForPost` or `eps`. `ForPost` starts with `IDENT`, `INC`, or `DEC`.
+Thus `FIRST(ForPostOpt) = { IDENT, INC, DEC, eps }`.
+`RPAREN` immediately follows `ForPostOpt`, so `FOLLOW(ForPostOpt) = { RPAREN }`.
+On `RPAREN`, select `eps`. Prefix `++` and `--` are intentional extensions.
 
-The table records both choices for ElseOpt on KW_ELSE.
-Rule P1 selects KW_ELSE Statement, attaching else to the nearest unmatched if.
-See tests/integration/loops_v10.mc. The v4 table is historical.
+The table records both choices for `ElseOpt` on `KW_ELSE`.
+Rule P1 selects `KW_ELSE Statement`, attaching `else` to the nearest unmatched `if`.
+See [`loops_v10.mc`](tests/integration/loops_v10.mc). The v4 table is historical.
 
 ### Reproduce the reports in Git Bash
 
-    (
+```bash
+(
     set -e
     tmp=$(mktemp -d)
     git show 794186c:Grammar-V10.ebnf > "$tmp/Grammar-V10.ebnf"
@@ -52,7 +53,8 @@ See tests/integration/loops_v10.mc. The v4 table is historical.
     "$tmp/sets.exe" "$tmp/Grammar-V10.ebnf" docs/grammar_first_follow_ebnf.md 794186c
     "$tmp/sets.exe" "$tmp/Grammer-Parser-V10.bnf" docs/grammar_first_follow_bnf.md 794186c
     "$tmp/table.exe" "$tmp/Grammer-Parser-V10.bnf" docs/grammar_first_follow_bnf.md docs/parsing_table_v10.md
-    )
+)
+```
 
 ## Run the scanner + parser integration test
 
@@ -91,6 +93,7 @@ Expected AST:
 (Program (Func void demo (params) (Block (VarDecl int x (+ 2 3)) (Print x))))
 ```
 
-This test runs the scanner and parser. Semantic analysis will be tested
-after integration. See [the integration checks](docs/day9_checks.md)
-for the other inputs and their results.
+This test runs the scanner and parser. The full pipeline, including
+semantic analysis, was tested separately on Sara's commit `fe1f199`.
+See [the integration checks](docs/day9_checks.md) for the other inputs
+and their results.
