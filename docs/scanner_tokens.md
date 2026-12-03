@@ -1,8 +1,12 @@
-# MiniC scanner contract (days 1-2)
+# MiniC scanner contract
 
-Include minic/scanner.hpp and link src/scanner.cpp. Call minic::scan(source). Each token has category, lexeme, line and column. Locations start at 1. EOF has empty lexeme. Identifiers use ASCII letters and underscore, followed by letters, underscores or digits. Keywords are case sensitive. Integers are digit sequences. Tabs count as one column. Comments and string literal support are outside this milestone.
+Include `minic/scanner.hpp` and link `src/scanner.cpp`. Call `minic::scan(source)` to get the token stream. Each token has a category, lexeme, line, and column. Positions start at 1, tabs count as one column, and `EOF` has an empty lexeme.
 
-| Lexeme / pattern | Syntactic category (token type) |
+Identifiers use ASCII letters or underscores, followed by ASCII letters, underscores, or digits. Keywords are case sensitive. Integer literals are sequences of digits.
+
+The scanner skips `//` line comments and `/* ... */` block comments while tracking positions. String literals are enclosed in double quotes on a single line. The lexeme includes both quotes. Backslashes are ordinary characters. An unterminated string or block comment raises an error at its opening position.
+
+| Lexeme or pattern | Token category |
 |---|---|
 | `int` | `KW_INT` |
 | `bool` | `KW_BOOL` |
@@ -43,13 +47,12 @@ Include minic/scanner.hpp and link src/scanner.cpp. Call minic::scan(source). Ea
 | `}` | `RBRACE` |
 | `;` | `SEMICOLON` |
 | `,` | `COMMA` |
-| identifier | IDENT |
-| integer | INT_LITERAL |
-| end of input | EOF |
+| Identifier | `IDENT` |
+| Integer | `INT_LITERAL` |
+| Double-quoted text | `STRING_LITERAL` |
+| End of input | `EOF` |
 
-Scanner output is a stream of tokens. Each token pairs a syntactic category (part of speech) with its lexeme and records its starting position. Category labels such as IDENT are MiniC team conventions.
-
-Build from the repository root (PowerShell, C++17):
+Build from the repository root in PowerShell:
 
 ```powershell
 g++ -std=c++17 -Iinclude src/scanner.cpp examples/scanner_demo.cpp -o scanner_demo.exe
@@ -57,3 +60,18 @@ g++ -std=c++17 -Iinclude src/scanner.cpp examples/scanner_demo.cpp -o scanner_de
 g++ -std=c++17 -Iinclude src/scanner.cpp tests/scanner_tests.cpp -o scanner_tests.exe
 .\scanner_tests.exe
 ```
+## Scanner file-mode results
+
+Build and run from the repository root in Git Bash:
+
+```bash
+g++ -std=c++17 -Iinclude src/scanner.cpp examples/scanner_demo.cpp -o scanner_demo.exe
+./scanner_demo.exe --file tests/integration/demo_valid.mc
+```
+
+| Input file in `tests/integration/` | Observed scanner result |
+|---|---|
+| `demo_valid.mc` | Tokenized successfully through `EOF` at 5:1. |
+| `demo_type_error.mc` | Tokenized successfully through `EOF` at 5:1. The type mismatch is checked during semantic analysis. |
+| `bad_character.mc` | `Unexpected character at 1:9` |
+| `unclosed_comment.mc` | `Unterminated comment at 1:12` |
