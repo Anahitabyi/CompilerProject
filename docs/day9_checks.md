@@ -13,5 +13,20 @@ Scanner result: all seven input files reached EOF.
 | loops_v10.mc | Accept prefix steps, indexed step and empty header. Attach else to the inner if | Accept |
 | for_bad_step.mc | Reject 42 on line 2 | Skip after syntax error |
 
-Parser and semantic results are pending integration.
 Parsing-table review with Shima is pending.
+
+Scanner + parser v10 smoke test: `demo_valid.mc` produced the expected AST.
+Semantic analysis is pending.
+
+## Scanner + parser v10 results on Windows
+
+- AST built successfully: `demo_valid.mc`, `array_valid.mc`,
+  `function_valid.mc`, `loops_v10.mc`, `demo_type_error.mc`,
+  `array_bad_index.mc`, `function_bad_return.mc`.
+- Scanner rejected `bad_character.mc` at 1:9 and `unclosed_comment.mc`
+  at 1:12.
+- Parser rejected `array_missing_bracket.mc` at 2:12 and
+  `for_bad_step.mc` at 2:13. Error recovery emitted a second diagnostic
+  for `for_bad_step.mc` at 3:1.
+- The AST for `loops_v10.mc` attaches `else` to the inner `if`.
+- Semantic analysis is pending.

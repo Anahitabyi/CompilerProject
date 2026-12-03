@@ -53,3 +53,44 @@ See tests/integration/loops_v10.mc. The v4 table is historical.
     "$tmp/sets.exe" "$tmp/Grammer-Parser-V10.bnf" docs/grammar_first_follow_bnf.md 794186c
     "$tmp/table.exe" "$tmp/Grammer-Parser-V10.bnf" docs/grammar_first_follow_bnf.md docs/parsing_table_v10.md
     )
+
+## Run the scanner + parser integration test
+
+From the repository root in PowerShell, build the test driver with this
+branch's scanner and the v10 parser from Shima's commit `794186c`.
+The build files go in a temporary directory.
+
+```powershell
+$env:Path = "C:\msys64\ucrt64\bin;$env:Path"
+
+& {
+    $dir = Join-Path $env:TEMP ("MiniC-check-" + [guid]::NewGuid().ToString("N"))
+    $headers = Join-Path $dir 'include\minic'
+    $zip = Join-Path $dir 'parser.zip'
+    $exe = Join-Path $dir 'integration_demo.exe'
+
+    New-Item -ItemType Directory -Path $headers -Force | Out-Null
+    git archive --format=zip --output="$zip" 794186c ast.hpp parser.hpp parser.cpp ast_dump.cpp
+    if ($LASTEXITCODE -ne 0) { throw 'Run git fetch origin, then try again.' }
+
+    Expand-Archive -LiteralPath $zip -DestinationPath $dir
+    Copy-Item -Path "$dir\ast.hpp","$dir\parser.hpp" -Destination $headers
+
+    g++ -std=c++17 -Wall -Wextra -I include -I "$dir\include" `
+        src/scanner.cpp "$dir\parser.cpp" "$dir\ast_dump.cpp" `
+        examples/integration_demo.cpp -o "$exe"
+    if ($LASTEXITCODE -ne 0) { throw 'Build failed.' }
+
+    & $exe 'tests/integration/demo_valid.mc'
+}
+```
+
+Expected AST:
+
+```text
+(Program (Func void demo (params) (Block (VarDecl int x (+ 2 3)) (Print x))))
+```
+
+This test runs the scanner and parser. Semantic analysis will be tested
+after integration. See [the integration checks](docs/day9_checks.md)
+for the other inputs and their results.
