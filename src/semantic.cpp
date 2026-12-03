@@ -53,12 +53,22 @@ std::string SemanticAnalyzer::typeOf(Expr& e) {
     }
     case NodeKind::CallExpr: {
         auto& c = static_cast<CallExpr&>(e);
-        for (auto& arg : c.args) typeOf(*arg);
+        std::vector<std::string> argTypes;
+        for (auto& arg : c.args) argTypes.push_back(typeOf(*arg));
         Symbol* s = table_.lookup(c.name);
         if (!s) { report(e, "call to undeclared function '" + c.name + "'"); break; }
         c.symbol = s;
         if (!s->isFunction()) { report(e, "'" + c.name + "' is not a function"); break; }
-        result = s->type;
+        if (c.args.size() != s->paramTypes.size()) {
+            report(e, "function '" + c.name + "' expects " + std::to_string(s->paramTypes.size()) +
+                      " argument(s), got " + std::to_string(c.args.size()));
+        } else {
+            for (size_t i = 0; i < c.args.size(); ++i)
+                if (argTypes[i] != kError && argTypes[i] != s->paramTypes[i])
+                    report(*c.args[i], "argument " + std::to_string(i + 1) + " of call to '" + c.name +
+                                       "': cannot pass '" + argTypes[i] + "' as '" + s->paramTypes[i] + "'");
+        }
+        result = s->type;  
         break;
     }
     case NodeKind::UnaryExpr:  result = typeOfUnary(static_cast<UnaryExpr&>(e)); break;
@@ -95,7 +105,7 @@ std::string SemanticAnalyzer::typeOfUnary(UnaryExpr& e) {
 std::string SemanticAnalyzer::typeOfBinary(BinaryExpr& e) {
     std::string l = typeOf(*e.left);
     std::string r = typeOf(*e.right);
-    if (l == kError || r == kError) return kError;   
+    if (l == kError || r == kError) return kError;  
     const std::string& op = e.op;
     auto bad = [&](const char* need) {
         report(e, "operator '" + op + "' requires " + need + " operands, got '" + l + "' and '" + r + "'");
@@ -125,14 +135,11 @@ bool SemanticAnalyzer::checkAssignable(const Expr& target) {
     }
     return true;
 }
-
 void SemanticAnalyzer::checkAssignTypes(const std::string& to, const std::string& from, const Node& at) {
     if (to == kError || from == kError || to == from) return;
     report(at, "cannot assign '" + from + "' to '" + to + "'");
 }
-
-void SemanticAnalyzer::declareSymbol(const Node& at, const std::string& name, const std::string& type,
-                                     SymbolKind kind, bool isArray, long long size, bool hasInit) {
+void SemanticAnalyzer::declareSymbol(const Node& at, const std::string& name, const std::string& type, SymbolKind kind, bool isArray, long long size, bool hasInit) {
     Symbol s;
     s.name = name; s.type = type; s.kind = kind;
     s.line = at.line; s.column = at.column;
@@ -156,7 +163,6 @@ static bool isConstExpr(const Expr& e) {
     default: return false;
     }
 }
-
 void SemanticAnalyzer::checkGlobalConst(const Expr& e, const std::string& name) {
     if (table_.depth() == 0 && !isConstExpr(e))
         report(e, "initializer of global '" + name + "' must be a constant expression");
@@ -184,10 +190,8 @@ void SemanticAnalyzer::analyzeVarDecl(VarDecl& d) {
         else checkAssignTypes(declType, t, *d.init);
         checkGlobalConst(*d.init, d.name);
     }
-    declareSymbol(d, d.name, declType, SymbolKind::Variable, d.isArray, d.arraySize,
-                  d.init != nullptr || d.hasInitList);
+    declareSymbol(d, d.name, declType, SymbolKind::Variable, d.isArray, d.arraySize, d.init != nullptr || d.hasInitList);
 }
-
 void SemanticAnalyzer::analyzeConstDecl(ConstDecl& d) {
     std::string declType = typeName(d.type);
     if (d.type == TypeKind::Void)
@@ -198,7 +202,6 @@ void SemanticAnalyzer::analyzeConstDecl(ConstDecl& d) {
     }
     declareSymbol(d, d.name, declType, SymbolKind::Constant, false, 0, true);
 }
-
 void SemanticAnalyzer::analyzeAssign(AssignStmt& s) {
     std::string tt = typeOf(*s.target);
     std::string vt = typeOf(*s.value);
@@ -214,7 +217,7 @@ void SemanticAnalyzer::checkCondition(Expr& cond, const char* what) {
 }
 
 void SemanticAnalyzer::analyzeBody(Stmt& body) {
-    if (body.kind == NodeKind::Block) { analyzeNode(body); return; }  
+    if (body.kind == NodeKind::Block) { analyzeNode(body); return; }   
     table_.pushScope();                                              
     analyzeNode(body);
     table_.popScope();
@@ -239,14 +242,40 @@ void SemanticAnalyzer::analyzeFunction(FunctionDecl& f) {
     currentFunction_ = saved;
     table_.popScope();
 }
-
+void SemanticAnalyzer::analyzeFor(ForStmt& s) {
+    table_.pushScope();                               
+    if (s.init) analyzeNode(*s.init);
+    if (s.cond) checkCondition(*s.cond, "for");       
+    if (s.post) analyzeNode(*s.post);
+    ++loopDepth_;
+    analyzeBody(*s.body);                           
+    --loopDepth_;
+    table_.popScope();
+}
+void SemanticAnalyzer::analyzeReturn(ReturnStmt& s) {
+    std::string vt = s.value ? typeOf(*s.value) : "void";
+    if (!currentFunction_) { report(s, "'return' outside of a function"); return; }
+    const std::string& rt = currentFunction_->type;
+    const std::string& fn = currentFunction_->name;
+    if (rt == "void") {
+        if (s.value) report(*s.value, "void function '" + fn + "' should not return a value");
+    } else if (!s.value) {
+        report(s, "function '" + fn + "' must return a value of type '" + rt + "'");
+    } else if (vt != kError && vt != rt) {
+        report(*s.value, "cannot return '" + vt + "' from function '" + fn + "' returning '" + rt + "'");
+    }
+}
+void SemanticAnalyzer::analyzePrint(PrintStmt& s) {
+    std::string t = typeOf(*s.expr);      
+    if (t == "void") report(*s.expr, "cannot print a value of type 'void'");
+}
 void SemanticAnalyzer::analyzeNode(Node& n) {
     switch (n.kind) {
     case NodeKind::VarDecl:    analyzeVarDecl(static_cast<VarDecl&>(n)); break;
     case NodeKind::ConstDecl:  analyzeConstDecl(static_cast<ConstDecl&>(n)); break;
     case NodeKind::AssignStmt: analyzeAssign(static_cast<AssignStmt&>(n)); break;
     case NodeKind::ExprStmt:   typeOf(*static_cast<ExprStmt&>(n).expr); break;
-    case NodeKind::PrintStmt:  typeOf(*static_cast<PrintStmt&>(n).expr); break;
+    case NodeKind::PrintStmt:  analyzePrint(static_cast<PrintStmt&>(n)); break;
     case NodeKind::Block: {
         table_.pushScope();
         for (auto& st : static_cast<Block&>(n).stmts) analyzeNode(*st);
@@ -263,17 +292,25 @@ void SemanticAnalyzer::analyzeNode(Node& n) {
     case NodeKind::WhileStmt: {
         auto& s = static_cast<WhileStmt&>(n);
         checkCondition(*s.cond, "while");
+        ++loopDepth_;
         analyzeBody(*s.body);
+        --loopDepth_;
         break;
     }
+    case NodeKind::ForStmt:      analyzeFor(static_cast<ForStmt&>(n)); break;
+    case NodeKind::ReturnStmt:   analyzeReturn(static_cast<ReturnStmt&>(n)); break;
+    case NodeKind::BreakStmt:
+        if (loopDepth_ == 0) report(n, "'break' outside of a loop");
+        break;
+    case NodeKind::ContinueStmt:
+        if (loopDepth_ == 0) report(n, "'continue' outside of a loop");
+        break;
     case NodeKind::FunctionDecl: analyzeFunction(static_cast<FunctionDecl&>(n)); break;
     default: break;
     }
 }
-
 bool SemanticAnalyzer::analyze(Program& p) {
     for (auto& d : p.decls) analyzeNode(*d);
     return errors_.empty();
 }
-
 } // namespace minic
