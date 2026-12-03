@@ -1,23 +1,16 @@
 #include "minic/semantic.hpp"
 #include <stdexcept>
-
 namespace minic {
-
 const char* const SemanticAnalyzer::kError = "error";
-
 std::string SemanticError::format() const {
     return "Semantic error at " + std::to_string(line) + ":" + std::to_string(column) + ": " + message;
 }
-
 void SemanticAnalyzer::report(const Node& at, const std::string& msg) {
     errors_.push_back({at.line, at.column, msg});
 }
-
 static bool isLValue(const Expr& e) {
     return e.kind == NodeKind::Identifier || e.kind == NodeKind::ArrayAccess;
 }
-
-// ---------------------------------------------------------------- روز ۳: نوع عبارت
 std::string SemanticAnalyzer::typeOf(Expr& e) {
     std::string result = kError;
     switch (e.kind) {
@@ -26,7 +19,6 @@ std::string SemanticAnalyzer::typeOf(Expr& e) {
         if (l.litKind == Literal::Kind::Bool) result = "bool";
         else if (l.litKind == Literal::Kind::String) result = "string";
         else {
-            // int را ۳۲ بیتی علامت‌دار در نظر می‌گیریم (حداکثر 2147483647؛ منفی با Neg ساخته می‌شود)
             try {
                 long long v = std::stoll(l.text);
                 if (v > 2147483647LL) report(e, "integer literal too large");
@@ -66,7 +58,6 @@ std::string SemanticAnalyzer::typeOf(Expr& e) {
         if (!s) { report(e, "call to undeclared function '" + c.name + "'"); break; }
         c.symbol = s;
         if (!s->isFunction()) { report(e, "'" + c.name + "' is not a function"); break; }
-        // TODO (روز ۹): بررسی تعداد و نوع آرگومان‌ها
         result = s->type;
         break;
     }
@@ -104,7 +95,7 @@ std::string SemanticAnalyzer::typeOfUnary(UnaryExpr& e) {
 std::string SemanticAnalyzer::typeOfBinary(BinaryExpr& e) {
     std::string l = typeOf(*e.left);
     std::string r = typeOf(*e.right);
-    if (l == kError || r == kError) return kError;   // هر دو طرف تحلیل شدند؛ خطای زنجیره‌ای نمی‌دهیم
+    if (l == kError || r == kError) return kError;   
     const std::string& op = e.op;
     auto bad = [&](const char* need) {
         report(e, "operator '" + op + "' requires " + need + " operands, got '" + l + "' and '" + r + "'");
@@ -124,9 +115,6 @@ std::string SemanticAnalyzer::typeOfBinary(BinaryExpr& e) {
     report(e, "unknown operator '" + op + "'");
     return kError;
 }
-
-// ---------------------------------------------------------------- کمکی‌ها
-// هدف انتساب (یا ++/--) باید lvalue غیر final باشد؛ باید بعد از typeOf(target) صدا زده شود.
 bool SemanticAnalyzer::checkAssignable(const Expr& target) {
     if (!isLValue(target)) return false;
     auto* s = static_cast<const Symbol*>(target.symbol);
@@ -154,8 +142,6 @@ void SemanticAnalyzer::declareSymbol(const Node& at, const std::string& name, co
         report(at, "redefinition of '" + name + "' (previously declared at " +
                    std::to_string(prev->line) + ":" + std::to_string(prev->column) + ")");
 }
-
-// مقدار اولیهٔ سراسری باید عبارت ثابت باشد: لیترال و عملگرها روی لیترال
 static bool isConstExpr(const Expr& e) {
     switch (e.kind) {
     case NodeKind::Literal: return true;
@@ -175,8 +161,6 @@ void SemanticAnalyzer::checkGlobalConst(const Expr& e, const std::string& name) 
     if (table_.depth() == 0 && !isConstExpr(e))
         report(e, "initializer of global '" + name + "' must be a constant expression");
 }
-
-// ---------------------------------------------------------------- روز ۴: تعریف و انتساب
 void SemanticAnalyzer::analyzeVarDecl(VarDecl& d) {
     std::string declType = typeName(d.type);
     if (d.type == TypeKind::Void)
@@ -200,7 +184,6 @@ void SemanticAnalyzer::analyzeVarDecl(VarDecl& d) {
         else checkAssignTypes(declType, t, *d.init);
         checkGlobalConst(*d.init, d.name);
     }
-    // مقدار اولیه قبل از ثبت نام تحلیل شد، پس `int x = x;` خطای تعریف‌نشده می‌دهد
     declareSymbol(d, d.name, declType, SymbolKind::Variable, d.isArray, d.arraySize,
                   d.init != nullptr || d.hasInitList);
 }
@@ -224,6 +207,38 @@ void SemanticAnalyzer::analyzeAssign(AssignStmt& s) {
     if (!checkAssignable(*s.target)) return;
     checkAssignTypes(tt, vt, *s.value);
 }
+void SemanticAnalyzer::checkCondition(Expr& cond, const char* what) {
+    std::string t = typeOf(cond);
+    if (t != "bool" && t != kError)
+        report(cond, std::string("condition of '") + what + "' must be 'bool', got '" + t + "'");
+}
+
+void SemanticAnalyzer::analyzeBody(Stmt& body) {
+    if (body.kind == NodeKind::Block) { analyzeNode(body); return; }  
+    table_.pushScope();                                              
+    analyzeNode(body);
+    table_.popScope();
+}
+void SemanticAnalyzer::analyzeFunction(FunctionDecl& f) {
+    Symbol fs;
+    fs.name = f.name; fs.type = typeName(f.returnType); fs.kind = SymbolKind::Function;
+    fs.line = f.line; fs.column = f.column; fs.hasInit = true;
+    for (auto& p : f.params) fs.paramTypes.push_back(typeName(p->type));
+    const Symbol* prev = nullptr;
+    Symbol* sym = table_.declare(fs, &prev);
+    if (!sym)
+        report(f, "redefinition of '" + f.name + "' (previously declared at " +
+                  std::to_string(prev->line) + ":" + std::to_string(prev->column) + ")");
+
+    table_.pushScope();                       
+    for (auto& p : f.params)
+        declareSymbol(*p, p->name, typeName(p->type), SymbolKind::Parameter, false, 0, true);
+    const Symbol* saved = currentFunction_;
+    currentFunction_ = sym;
+    if (f.body) for (auto& st : f.body->stmts) analyzeNode(*st);
+    currentFunction_ = saved;
+    table_.popScope();
+}
 
 void SemanticAnalyzer::analyzeNode(Node& n) {
     switch (n.kind) {
@@ -238,7 +253,20 @@ void SemanticAnalyzer::analyzeNode(Node& n) {
         table_.popScope();
         break;
     }
-    // TODO: روز ۶ (if/while)، روز ۷ (for/break/continue)، روز ۹ (تابع/return)
+    case NodeKind::IfStmt: {
+        auto& s = static_cast<IfStmt&>(n);
+        checkCondition(*s.cond, "if");
+        analyzeBody(*s.thenBranch);
+        if (s.elseBranch) analyzeBody(*s.elseBranch);
+        break;
+    }
+    case NodeKind::WhileStmt: {
+        auto& s = static_cast<WhileStmt&>(n);
+        checkCondition(*s.cond, "while");
+        analyzeBody(*s.body);
+        break;
+    }
+    case NodeKind::FunctionDecl: analyzeFunction(static_cast<FunctionDecl&>(n)); break;
     default: break;
     }
 }
