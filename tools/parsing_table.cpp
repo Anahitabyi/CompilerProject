@@ -1,3 +1,4 @@
+#include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <iterator>
@@ -92,28 +93,32 @@ int main(int argc, char** argv) {
             }
         }
 
-        // These checks apply to the team's frozen v4 grammar.
-        if (names.size() != 51 || sets.size() != 51 || table.size() != 401) {
-            throw runtime_error("Unexpected v4 counts. Check the grammar and BNF report.");
+        if (names.empty() || names.size() != sets.size()) {
+            throw runtime_error("Grammar and report nonterminals differ.");
         }
+
+        smatch metadata;
+        const regex header(R"(Input grammar: `([^`]+)`\s+- Source commit: `([^`]+)`)");
+        if (!regex_search(report, metadata, header) ||
+            metadata[1].str() != filesystem::path(argv[1]).filename().string()) {
+            throw runtime_error("The report must match the input grammar.");
+        }
+
         vector<pair<string, string>> conflicts;
         for (const auto& [cell, options] : table) {
             if (options.size() > 1) conflicts.push_back(cell);
         }
-        if (conflicts != vector<pair<string, string>>{{"ElsePart", "KW_ELSE"}}) {
-            throw runtime_error("Unexpected conflict list for v4.");
-        }
 
         ofstream out(argv[3]);
         if (!out) throw runtime_error("Cannot write the table.");
-        out << "# MiniC v4 predictive parsing table\n\n"
-            << "Grammar: `grammar_ll1-v4.bnf.txt`, commit `87a8deb`.\n\n"
-            << "51 nonterminals, 401 populated cells. An omitted cell is a syntax error.\n\n"
-            << "Conflict: `ElsePart` on `KW_ELSE`. In "
-            << "`if (a) if (b) print(1); else print(2);`, "
-            << "the v4 convention attaches `else` to the inner `if`. "
-            << "Both candidate productions appear below.\n\n"
-            << "| Nonterminal | Lookahead | Production choices |\n|---|---|---|\n";
+        out << "# MiniC predictive parsing table\n\n"
+            << "Grammar: `" << metadata[1] << "`, commit `" << metadata[2] << "`.\n\n"
+            << names.size() << " nonterminals, " << table.size() << " populated cells.\n"
+            << "Omitted cells indicate syntax errors.\n\n";
+        for (const auto& [name, token] : conflicts) {
+            out << "- Conflict: `" << name << "` on `" << token << "`.\n";
+        }
+        out << "\n| Nonterminal | Lookahead | Production choices |\n|---|---|---|\n";
         for (const auto& [cell, options] : table) {
             out << "| `" << cell.first << "` | `" << cell.second << "` | ";
             for (size_t i = 0; i < options.size(); ++i) {
@@ -124,7 +129,8 @@ int main(int argc, char** argv) {
         }
         out.close();
         if (!out) throw runtime_error("Could not finish writing the table.");
-        cout << "PASS: 51 nonterminals, 401 cells, 1 conflict (ElsePart, KW_ELSE).\n";
+        cout << "Nonterminals: " << names.size() << ", cells: " << table.size()
+             << ", conflicts: " << conflicts.size() << '\n';
     } catch (const exception& error) {
         cerr << error.what() << '\n';
         return 1;

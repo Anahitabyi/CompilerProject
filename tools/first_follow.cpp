@@ -1,3 +1,4 @@
+#include <regex>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -54,6 +55,10 @@ std::vector<Lexeme> tokenize(const std::string& source) {
             }
         } else if (c == ' ' || c == '\t') {
             ++pos;
+        } else if (c == '#') {
+            while (pos < source.size() && source[pos] != '\n' && source[pos] != '\r') {
+                ++pos;
+            }
         } else if (source.compare(pos, 2, "(*") == 0) {
             const auto end = source.find("*)", pos + 2);
             if (end == std::string::npos) {
@@ -357,7 +362,11 @@ int main(int argc, char* argv[]) {
         }
         const std::string source((std::istreambuf_iterator<char>(input)),
                                  std::istreambuf_iterator<char>());
-        const auto grammar = GrammarReader(tokenize(source)).read();
+        const std::regex terminalLine(
+            R"(^[A-Z][A-Z0-9_]*[ ]*=[^\r\n]*)",
+            std::regex::ECMAScript | std::regex::multiline);
+        const auto productions = std::regex_replace(source, terminalLine, "");
+        const auto grammar = GrammarReader(tokenize(productions)).read();
         validateSymbols(grammar);
         const auto startRule = findStartRule(grammar);
         const auto first = computeFirst(grammar);
