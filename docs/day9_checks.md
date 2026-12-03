@@ -16,7 +16,7 @@ Scanner result: all seven input files reached EOF.
 Parsing-table review with Shima is pending.
 
 Scanner + parser v10 smoke test: `demo_valid.mc` produced the expected AST.
-Semantic analysis is pending.
+
 
 ## Scanner + parser v10 results on Windows
 
@@ -29,4 +29,11 @@ Semantic analysis is pending.
   `for_bad_step.mc` at 2:13. Error recovery emitted a second diagnostic
   for `for_bad_step.mc` at 3:1.
 - The AST for `loops_v10.mc` attaches `else` to the inner `if`.
-- Semantic analysis is pending.
+- - This Windows run covered the scanner and parser.
+
+## Scanner, parser and semantic analysis
+
+Tested Sara's commit `fe1f199` with C++17 on Linux.
+All 11 integration inputs produced the expected results.
+Four valid programs passed. The scanner rejected two inputs,
+the parser rejected two, and the semantic analyzer rejected three.
