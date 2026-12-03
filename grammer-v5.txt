@@ -1,6 +1,13 @@
 (* ===================================================================
-   MiniC - Reference Grammar (version 4)          file: docs/grammar.ebnf
+   MiniC - Reference Grammar (version 5)          file: docs/grammar.ebnf
    -------------------------------------------------------------------
+   CHANGES vs v4
+     * if / else bodies are now MANDATORY blocks (like while / for).
+       This removes the dangling-else conflict (ElsePart on KW_ELSE),
+       so the LL(1) grammar has ZERO conflicts.
+     * "else if" stays legal:  else ( Block | IfStmt )
+     * D2, D3, D4 rewritten (examples fixed, assignment-target check).
+
    Notation
      UPPERCASE      terminal (token category produced by the scanner)
      CamelCase      non-terminal
@@ -17,7 +24,7 @@
      KW_BREAK KW_CONTINUE
      ASSIGN EQ NE LT LE GT GE PLUS MINUS STAR SLASH PERCENT INC DEC
      LPAREN RPAREN LBRACK RBRACK LBRACE RBRACE SEMICOLON COMMA
-     IDENT INT_LITERAL STRING_LITERAL (new)  EOF
+     IDENT INT_LITERAL STRING_LITERAL EOF
    Comments (// and /* */) and whitespace are removed by the scanner.
    =================================================================== *)
 
@@ -65,8 +72,9 @@ PrintStmt    ::= KW_PRINT Expr SEMICOLON ;
 BreakStmt    ::= KW_BREAK SEMICOLON ;
 ContinueStmt ::= KW_CONTINUE SEMICOLON ;
 
-IfStmt       ::= KW_IF LPAREN Expr RPAREN Statement [ KW_ELSE Statement ] ;
-(* "else" binds to the NEAREST unmatched "if" *)
+(* v5: both bodies are blocks; the dangling else cannot occur.
+   "else if" is expressed by allowing an IfStmt after else. *)
+IfStmt       ::= KW_IF LPAREN Expr RPAREN Block [ KW_ELSE ( Block | IfStmt ) ] ;
 
 WhileStmt    ::= KW_WHILE LPAREN Expr RPAREN Block ;
 
@@ -106,19 +114,19 @@ ArgList      ::= Expr { COMMA Expr } ;
        SEMANTIC rule: a string may appear ONLY as the direct argument
        of print.   x = "a";   y = "a" + 1;   -> semantic errors.
 
-   D2  Bodies (same as the project grammar: body = any Statement)
-       if (c) x = 1;                valid
-       if (c) { x = 1; y = 2; }     valid
-       if (c) int x = 1;            valid syntax (x lives in an implicit
-                                    scope of the body and is invisible after)
-       if (a) if (b) x=1; else y=2; valid; else belongs to the NEAREST if
-       else if (...) {...}          valid ("elseif" as ONE keyword does not exist)
-       while / for bodies MUST be blocks (team rule, stricter than the
-       project grammar; relax by replacing Block with Statement).
-       Nested loops are fully supported:
-           for (int i=0;i<3;i++) { for (int j=0;j<3;j++) { ... } }
-       In the AST the body of if / else / while / for is always a Block
-       (wrap a single statement).
+   D2  Bodies (v5: if / else / while / for bodies are ALL blocks)
+       if (c) { x = 1; }                       valid
+       if (c) { x = 1; } else { x = 2; }       valid
+       if (c) { ... } else if (d) { ... }      valid ("else if" = else + IfStmt)
+       if (c) x = 1;                           syntax error: expected '{'
+       while (c) x = 1;                        syntax error: expected '{'
+       if (a) { if (b) { x=1; } } else { y=2; }   else belongs to (a)
+       if (a) { if (b) { x=1; } else { y=2; } }   else belongs to (b)
+       => the braces always say which if owns the else, so the grammar
+          has no dangling-else ambiguity and no LL(1) conflict.
+       Nested loops are fully supported.
+       In the AST the body of if / else / while / for is always a Block;
+       "else if" is stored as an IfStmt in the else slot.
 
    D3  ++ and -- : prefix AND postfix, usable as statements and in expressions
        i++;   ++i;   a[2]--;   y = x++;   z = ++i + 1;      valid
@@ -126,17 +134,25 @@ ArgList      ::= Expr { COMMA Expr } ;
        value of  ++i  = NEW value (i grows first)
            i = 5;  z = i++ + 1;  ->  z = 6, i = 6
            i = 5;  z = ++i + 1;  ->  z = 7, i = 6
-       5++;   ++(a+b);   i++ ++;   ++i++;    semantic errors
-                                   (operand must be an int, non-final LValue)
+       SYNTAX error (the grammar accepts only ONE postfix operator):
+           i++ ++;
+       SEMANTIC errors (parse fine, operand is not a non-final int LValue):
+           5++;   ++(a+b);   ++i++;
        Write  x - -y  with a space:  x--y  is scanned as  x -- y.
        For-loop third part = any assignment or expression:
            i++    --i    i = i + 2    a[k] = a[k] * 2    f(i)
 
-   D4  Expression statements (as in the project: ExprStmt ::= Expr ";")
-       foo(1,2);   i++;   ++i;   valid
-       x + 1;   5;   parse OK (useless but legal; a warning is optional)
-       a + b = 3;   5 = x;   syntax error: "invalid assignment target"
-                             (left side of = must be IDENT or IDENT[Expr])
+   D4  Expression statements and assignment targets
+       The LL(1) grammar parses  Expr [ ASSIGN Expr ]  (ExprOrAssign), so
+       the left side is first parsed as an Expr. The PARSER must then
+       check it:  the left side of = is valid ONLY if it starts with IDENT
+       and the resulting node is Identifier or ArrayAccess.
+       x = 5;   a[i] = 5;                       valid
+       5 = x;   a + b = 3;   f(1) = 2;   (x) = 5;   x++ = 1;
+                          -> SYNTAX error "invalid assignment target",
+                             reported at the position of the '=' token
+       foo(1,2);   i++;   ++i;                  valid expression statements
+       x + 1;   5;                              parse OK (useless but legal)
 
    D5  Arrays
        int a[3];   int a[3] = {1,2,3};   bool f[2] = {true,false};  valid
@@ -178,4 +194,5 @@ ArgList      ::= Expr { COMMA Expr } ;
 
    D12 Functions cannot be nested. Local declarations may appear anywhere
        inside a block; "use before declaration" is a semantic error.
+       break / continue outside a loop: SEMANTIC error.
    =================================================================== *)

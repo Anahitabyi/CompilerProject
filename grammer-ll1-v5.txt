@@ -1,7 +1,12 @@
 (* ===================================================================
-   MiniC - LL(1) Grammar (no left recursion, left-factored)
+   MiniC - LL(1) Grammar v5 (no left recursion, left-factored, NO conflicts)
                                                   file: docs/grammar_ll1.bnf
    Derived from grammar.ebnf. Pure BNF: no { } or [ ].  "eps" = empty.
+
+   v5 change: if bodies are Blocks; else takes ( Block | IfStmt ).
+   New nonterminal: ElseBody   (52 nonterminals, was 51)
+   FOLLOW(Statement) no longer contains KW_ELSE, so the only v4
+   conflict (ElsePart on KW_ELSE) disappears.
    =================================================================== *)
 
 (* ---------- Program ---------- *)
@@ -41,13 +46,18 @@ Statement      ::= Type IDENT VarRest
                  | KW_CONTINUE SEMICOLON
                  | ExprOrAssign SEMICOLON ;
 
+(* parser must check: if AssignTail = ASSIGN, the left Expr is an
+   Identifier or ArrayAccess that began with IDENT; otherwise report
+   "invalid assignment target" at the ASSIGN token. *)
 ExprOrAssign   ::= Expr AssignTail ;
 AssignTail     ::= ASSIGN Expr | eps ;
 ReturnVal      ::= Expr | eps ;
 LValueTail     ::= LBRACK Expr RBRACK | eps ;
 
-IfStmt         ::= KW_IF LPAREN Expr RPAREN Statement ElsePart ;
-ElsePart       ::= KW_ELSE Statement | eps ;
+(* ---------- if / else (v5) ---------- *)
+IfStmt         ::= KW_IF LPAREN Expr RPAREN Block ElsePart ;
+ElsePart       ::= KW_ELSE ElseBody | eps ;
+ElseBody       ::= Block | IfStmt ;          (* LBRACE | KW_IF : disjoint *)
 
 WhileStmt      ::= KW_WHILE LPAREN Expr RPAREN Block ;
 
