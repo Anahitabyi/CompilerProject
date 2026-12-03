@@ -1,7 +1,7 @@
 # Day 9 integration checks
 
 Grammar baseline: Shima v10, commit `794186c`.
-Scanner result: all seven input files reached EOF.
+The scanner accepted 9 of the 11 inputs and rejected 2.
 
 | File | Expected parser result | Expected semantic result |
 |---|---|---|
@@ -12,6 +12,10 @@ Scanner result: all seven input files reached EOF.
 | function_bad_return.mc | Accept return with expression | Reject bool returned from an int function on line 2 |
 | loops_v10.mc | Accept prefix steps, indexed step and empty header. Attach else to the inner if | Accept |
 | for_bad_step.mc | Reject 42 on line 2 | Skip after syntax error |
+| demo_valid.mc | Accept | Accept |
+| demo_type_error.mc | Accept | Reject assignment of an int expression to a bool variable at 2:16 |
+| bad_character.mc | Skip after lexical error at 1:9 | Skip |
+| unclosed_comment.mc | Skip after lexical error at 1:12 | Skip |
 
 Parsing-table review with Shima is pending.
 
@@ -29,7 +33,7 @@ Scanner + parser v10 smoke test: `demo_valid.mc` produced the expected AST.
   `for_bad_step.mc` at 2:13. Error recovery emitted a second diagnostic
   for `for_bad_step.mc` at 3:1.
 - The AST for `loops_v10.mc` attaches `else` to the inner `if`.
-- - This Windows run covered the scanner and parser.
+- This Windows run covered the scanner and parser.
 
 ## Scanner, parser and semantic analysis
 
