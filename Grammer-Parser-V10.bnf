@@ -1,0 +1,172 @@
+(* ===================================================================
+   MiniC Version 10 - LL(1) Grammar for the recursive-descent parser
+   File: MiniC_V10_Parser.bnf
+   Derived from MiniC_V10_Grammar.ebnf (same language).
+
+   Format is the one read by parsing_table.cpp:
+       Name ::= alternatives separated by | ending with ;      eps = empty
+   Method (Cooper & Torczon, Engineering a Compiler 3e, ch. 3):
+       - left recursion removed:   A -> A a | b    =>   A -> b A'   A' -> a A' | eps
+       - left factoring where two alternatives share a prefix
+       - FIRST, FOLLOW and FIRST+ sets; the grammar is LL(1) (backtrack-free)
+         iff the FIRST+ sets of the alternatives of every nonterminal are
+         pairwise disjoint.
+   RESULT: exactly ONE nonterminal violates that test: ElseOpt on KW_ELSE
+   (the dangling else). It is resolved by rule P1 below. Everything else is
+   conflict-free.
+
+   Changes versus V9:
+     C2  The for step is restricted (project spec, section 6, Post):
+             ForPost ::= IDENT LValueTail PostTail | INC IDENT LValueTail
+                       | DEC IDENT LValueTail
+             PostTail ::= INC | DEC | ASSIGN Expr
+         FIRST+ of the three ForPost alternatives = {IDENT},{INC},{DEC};
+         FIRST+ of PostTail alternatives = {INC},{DEC},{ASSIGN}; FOLLOW of
+         LValueTail gains INC, DEC, RPAREN but never LBRACK. No new conflict.
+         ExprOrAssign is now used only by statements.
+     C3  ForInit stays "Type IDENT InitOpt | IDENT LValueTail ASSIGN Expr":
+         no array declaration in the for header (open question for the TA).
+   Changes versus V8:
+     C1  WhileStmt and ForStmt: the body is a Statement (was Block).
+         This adds NO new conflict: neither rule has an optional tail, so
+         FIRST+ sets are unchanged. FOLLOW(WhileStmt) = FOLLOW(ForStmt) =
+         FOLLOW(Statement); it contains KW_ELSE, which is exactly the
+         existing ElseOpt conflict (an else after a loop whose body ends
+         with an if).
+   Earlier changes (V8 vs V7): TopLevelDecl and ForPost factored, LValue
+   defined (see the V8 notes in docs/decisions.md).
+   =================================================================== *)
+
+(* ---------- Program and declarations ---------- *)
+Program          ::= TopLevelDeclList EOF ;
+TopLevelDeclList ::= TopLevelDecl TopLevelDeclList | eps ;
+
+TopLevelDecl     ::= ConstDecl
+                   | KW_VOID IDENT FuncRest
+                   | Type IDENT TopRest ;
+TopRest          ::= FuncRest | VarRest ;
+
+Type             ::= KW_INT | KW_BOOL ;
+
+(* VarDecl = Type IDENT VarRest *)
+VarRest          ::= ArraySuffix InitializerOpt SEMICOLON ;
+ArraySuffix      ::= LBRACK INT_LITERAL RBRACK | eps ;
+InitializerOpt   ::= ASSIGN Initializer | eps ;
+Initializer      ::= Expr | ArrayInit ;
+ArrayInit        ::= LBRACE Expr ArrayInitTail RBRACE ;
+ArrayInitTail    ::= COMMA Expr ArrayInitTail | eps ;
+
+ConstDecl        ::= KW_FINAL Type IDENT ASSIGN Expr SEMICOLON ;
+
+(* FunctionDecl = ReturnType IDENT FuncRest *)
+FuncRest         ::= LPAREN ParamListOpt RPAREN Block ;
+ParamListOpt     ::= ParamList | eps ;
+ParamList        ::= Param ParamListTail ;
+ParamListTail    ::= COMMA Param ParamListTail | eps ;
+Param            ::= Type IDENT ;
+
+(* ---------- Blocks and statements ---------- *)
+Block            ::= LBRACE StatementList RBRACE ;
+StatementList    ::= Statement StatementList | eps ;
+
+Statement        ::= IfStatement | OtherStatement ;
+
+IfStatement      ::= KW_IF LPAREN Expr RPAREN Statement ElseOpt ;
+ElseOpt          ::= KW_ELSE Statement | eps ;      (* the ONE conflict, rule P1 *)
+
+OtherStatement   ::= Type IDENT VarRest
+                   | ConstDecl
+                   | ExprOrAssign SEMICOLON
+                   | WhileStmt
+                   | ForStmt
+                   | ReturnStmt
+                   | PrintStmt
+                   | BreakStmt
+                   | ContinueStmt
+                   | Block ;
+
+ExprOrAssign     ::= Expr AssignTail ;
+AssignTail       ::= ASSIGN Expr | eps ;
+
+WhileStmt        ::= KW_WHILE LPAREN Expr RPAREN Statement ;
+
+ForStmt          ::= KW_FOR LPAREN ForInitOpt SEMICOLON ExprOpt SEMICOLON ForPostOpt RPAREN Statement ;
+ForInitOpt       ::= ForInit | eps ;
+ForInit          ::= Type IDENT ForInitValueOpt
+                   | IDENT LValueTail ASSIGN Expr ;
+ForInitValueOpt  ::= ASSIGN Expr | eps ;
+LValueTail       ::= LBRACK Expr RBRACK | eps ;
+ExprOpt          ::= Expr | eps ;
+ForPostOpt       ::= ForPost | eps ;
+ForPost          ::= IDENT LValueTail PostTail        (* i++  i--  a[k]++  i = i + 2 *)
+                   | INC IDENT LValueTail             (* ++i  *)
+                   | DEC IDENT LValueTail ;           (* --i  *)
+PostTail         ::= INC | DEC | ASSIGN Expr ;
+
+ReturnStmt       ::= KW_RETURN ExprOpt SEMICOLON ;
+PrintStmt        ::= KW_PRINT Expr SEMICOLON ;
+BreakStmt        ::= KW_BREAK SEMICOLON ;
+ContinueStmt     ::= KW_CONTINUE SEMICOLON ;
+
+(* ---------- Expressions (left recursion removed) ---------- *)
+Expr             ::= OrExpr ;
+OrExpr           ::= AndExpr OrExprTail ;
+OrExprTail       ::= KW_OR AndExpr OrExprTail | eps ;
+AndExpr          ::= EqExpr AndExprTail ;
+AndExprTail      ::= KW_AND EqExpr AndExprTail | eps ;
+EqExpr           ::= RelExpr EqExprTail ;
+EqExprTail       ::= EQ RelExpr EqExprTail | NE RelExpr EqExprTail | eps ;
+RelExpr          ::= AddExpr RelExprTail ;
+RelExprTail      ::= LT AddExpr RelExprTail | LE AddExpr RelExprTail
+                   | GT AddExpr RelExprTail | GE AddExpr RelExprTail | eps ;
+AddExpr          ::= MulExpr AddExprTail ;
+AddExprTail      ::= PLUS MulExpr AddExprTail | MINUS MulExpr AddExprTail | eps ;
+MulExpr          ::= UnaryExpr MulExprTail ;
+MulExprTail      ::= STAR UnaryExpr MulExprTail | SLASH UnaryExpr MulExprTail
+                   | PERCENT UnaryExpr MulExprTail | eps ;
+UnaryExpr        ::= KW_NOT UnaryExpr | MINUS UnaryExpr
+                   | INC UnaryExpr | DEC UnaryExpr | PostfixExpr ;
+PostfixExpr      ::= Primary PostfixOpt ;
+PostfixOpt       ::= INC | DEC | eps ;
+Primary          ::= INT_LITERAL | STRING_LITERAL | KW_TRUE | KW_FALSE
+                   | IDENT IdentifierTail
+                   | LPAREN Expr RPAREN ;
+IdentifierTail   ::= LPAREN ArgListOpt RPAREN     (* call  *)
+                   | LBRACK Expr RBRACK           (* index *)
+                   | eps ;                        (* plain identifier *)
+ArgListOpt       ::= ArgList | eps ;
+ArgList          ::= Expr ArgListTail ;
+ArgListTail      ::= COMMA Expr ArgListTail | eps ;
+
+(* ===================================================================
+   PARSER RULES (not expressible in the productions)
+
+   P1  Dangling else (the only FIRST+ conflict)
+       FIRST+(ElseOpt -> KW_ELSE Statement) = { KW_ELSE }
+       FIRST+(ElseOpt -> eps) = FOLLOW(ElseOpt) contains KW_ELSE
+       Policy: in parseIf, after the then-Statement, if the lookahead is
+       KW_ELSE, ALWAYS take the first production. Because the innermost
+       parseIf runs first, the else binds to the nearest unmatched if.
+       Loops are transparent: while and for contain a Statement, so
+           if (a) while (b) if (c) x = 1; else y = 2;
+       gives the else to "if (c)": the recursive calls are
+       parseIf(a) -> parseStatement -> parseWhile -> parseStatement ->
+       parseIf(c), and parseIf(c) is the first to see KW_ELSE.
+       This is exactly the language of Statement / WithElse in
+       MiniC_V10_Grammar.ebnf (the loop rules there have a closed body inside
+       WithElse). In the parsing table the cell (ElseOpt, KW_ELSE) lists both
+       productions; the parser uses the first one.
+
+   P2  Assignment target
+       After ExprOrAssign sees ASSIGN, the left Expr must be an
+       Identifier or ArrayAccess AST node whose first token was IDENT
+       (so (x) = 5 is rejected). Otherwise: syntax error
+       "invalid assignment target" at the ASSIGN token.
+
+   P3  AST building
+       Each *Tail is folded in a loop from left to right, so
+       8 - 3 - 2 becomes (8 - 3) - 2. Parentheses leave no node.
+       The else slot of an If node holds a Statement; "else if" is an If.
+       The body of If / While / For is stored exactly as parsed (a Block
+       only when the source has braces).
+   =================================================================== *)

@@ -1,4 +1,4 @@
-// parser_tests.cpp  -  Person 2 (Parser + AST) stand-alone tests.  Grammar: MiniC V9.
+// parser_tests.cpp  -  Person 2 (Parser + AST) stand-alone tests.  Grammar: MiniC V10.
 // They do NOT use the scanner: tokens are written by hand as text, so the
 // parser can be tested before it is connected to Person 1's Lexer.
 //
@@ -347,6 +347,29 @@ int main() {
               "KW_IF LPAREN IDENT:a RPAREN LBRACE RBRACE KW_ELSE KW_WHILE LPAREN IDENT:b RPAREN IDENT:x INC SEMICOLON",
               "(If a (Block) (While b (ExprStmt (post++ x))))");
 
+    // ---- V10: the for step is only i++ i-- ++i --i a[k]++ or an assignment ----
+    checkStmt("for step: prefix ++",
+              "KW_FOR LPAREN SEMICOLON SEMICOLON INC IDENT:i RPAREN LBRACE RBRACE",
+              "(For _ _ (++pre i) (Block))");
+    checkStmt("for step: prefix --",
+              "KW_FOR LPAREN SEMICOLON SEMICOLON DEC IDENT:i RPAREN LBRACE RBRACE",
+              "(For _ _ (--pre i) (Block))");
+    checkStmt("for step: postfix --",
+              "KW_FOR LPAREN SEMICOLON SEMICOLON IDENT:i DEC RPAREN LBRACE RBRACE",
+              "(For _ _ (post-- i) (Block))");
+    checkStmt("for step: array element postfix",
+              "KW_FOR LPAREN SEMICOLON SEMICOLON IDENT:a LBRACK IDENT:k RBRACK INC RPAREN LBRACE RBRACE",
+              "(For _ _ (post++ (Index a k)) (Block))");
+    checkStmt("for step: array element prefix",
+              "KW_FOR LPAREN SEMICOLON SEMICOLON INC IDENT:a LBRACK IDENT:k RBRACK RPAREN LBRACE RBRACE",
+              "(For _ _ (++pre (Index a k)) (Block))");
+    checkStmt("for step: array element assignment",
+              "KW_FOR LPAREN SEMICOLON SEMICOLON IDENT:a LBRACK IDENT:k RBRACK ASSIGN IDENT:a LBRACK IDENT:k RBRACK STAR INT_LITERAL:2 RPAREN LBRACE RBRACE",
+              "(For _ _ (Assign (Index a k) (* (Index a k) 2)) (Block))");
+    checkStmt("for init: array element assignment",
+              "KW_FOR LPAREN IDENT:a LBRACK INT_LITERAL:0 RBRACK ASSIGN INT_LITERAL:1 SEMICOLON SEMICOLON RPAREN LBRACE RBRACE",
+              "(For (Assign (Index a 0) 1) _ _ (Block))");
+
     // ================= 7. accepted by the parser, rejected later by semantics =================
     checkStmt("x = \"a\" parses (semantic error later)",
               "IDENT:x ASSIGN STRING_LITERAL:\"a\" SEMICOLON", "(Assign x \"a\")");
@@ -397,6 +420,19 @@ int main() {
                    "KW_INT IDENT:y ASSIGN SEMICOLON", 4);
     checkStmtError("for with two declarators",
                    "KW_FOR LPAREN KW_INT IDENT:i ASSIGN INT_LITERAL:0 COMMA IDENT:j SEMICOLON SEMICOLON RPAREN LBRACE RBRACE", 7);
+
+    checkStmtError("for step: a number is not a step",
+                   "KW_FOR LPAREN SEMICOLON SEMICOLON INT_LITERAL:42 RPAREN LBRACE RBRACE", 5, "loop step");
+    checkStmtError("for step: a call is not a step",
+                   "KW_FOR LPAREN SEMICOLON SEMICOLON IDENT:f LPAREN IDENT:i RPAREN RPAREN LBRACE RBRACE", 6);
+    checkStmtError("for step: an arbitrary expression is not a step",
+                   "KW_FOR LPAREN SEMICOLON SEMICOLON IDENT:i PLUS INT_LITERAL:1 RPAREN LBRACE RBRACE", 6);
+    checkStmtError("for step: two postfix operators",
+                   "KW_FOR LPAREN SEMICOLON SEMICOLON IDENT:i INC INC RPAREN LBRACE RBRACE", 7);
+    checkStmtError("for step: prefix on a non-variable",
+                   "KW_FOR LPAREN SEMICOLON SEMICOLON INC INT_LITERAL:3 RPAREN LBRACE RBRACE", 6);
+    checkStmtError("for init: array declaration is not supported",
+                   "KW_FOR LPAREN KW_INT IDENT:a LBRACK INT_LITERAL:3 RBRACK SEMICOLON SEMICOLON RPAREN LBRACE RBRACE", 5);
 
     checkProgramError("int a[] -> size is required", "KW_INT IDENT:a LBRACK RBRACK SEMICOLON", 4);
     checkProgramError("missing ']'", "KW_INT IDENT:a LBRACK INT_LITERAL:3 SEMICOLON", 5);

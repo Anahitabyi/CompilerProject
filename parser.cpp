@@ -1,5 +1,5 @@
-// parser.cpp - recursive-descent parser for MiniC V9 (Person 2).
-// One function per nonterminal of MiniC_V9_Parser.bnf.
+// parser.cpp - recursive-descent parser for MiniC V10 (Person 2).
+// One function per nonterminal of MiniC_V10_Parser.bnf.
 //   P1 dangling else : parseIf always takes "else" when it sees it
 //                      (loops are transparent: their body is a Statement)
 //   P2 assignment    : left side checked after "=" (parseExprOrAssign)
@@ -324,19 +324,7 @@ private:
             n->init = std::move(d);
         } else if (at("IDENT")) {
             Token id = advance();
-            ExprPtr target;
-            if (at("LBRACK")) {
-                advance();
-                auto a = make<ArrayAccess>(id);
-                a->name = id.lexeme;
-                a->index = parseExpr();
-                expect("RBRACK");
-                target = std::move(a);
-            } else {
-                auto i = make<Identifier>(id);
-                i->name = id.lexeme;
-                target = std::move(i);
-            }
+            ExprPtr target = parseLValueAfterIdent(id);
             expect("ASSIGN");
             auto as = make<AssignStmt>(id);
             as->target = std::move(target);
@@ -346,10 +334,59 @@ private:
         expect("SEMICOLON");
         if (!at("SEMICOLON")) n->cond = parseExpr();      // ExprOpt
         expect("SEMICOLON");
-        if (!at("RPAREN")) n->post = parseExprOrAssign(); // ForPostOpt
+        if (!at("RPAREN")) n->post = parseForPost();      // ForPostOpt
         expect("RPAREN");
         n->body = parseStatement();                       // V9: any Statement
         return n;
+    }
+
+    // LValueTail: after the IDENT was consumed, an optional [ Expr ]
+    ExprPtr parseLValueAfterIdent(const Token& id) {
+        if (at("LBRACK")) {
+            advance();
+            auto a = make<ArrayAccess>(id);
+            a->name = id.lexeme;
+            a->index = parseExpr();
+            expect("RBRACK");
+            return a;
+        }
+        auto i = make<Identifier>(id);
+        i->name = id.lexeme;
+        return i;
+    }
+
+    // ForPost -> IDENT LValueTail PostTail | INC IDENT LValueTail | DEC IDENT LValueTail
+    // PostTail -> INC | DEC | ASSIGN Expr
+    // Only the step forms of the project specification are accepted:
+    //   i++  i--  a[k]++  ++i  --i  i = e  a[k] = e      (anything else is a syntax error)
+    StmtPtr parseForPost() {
+        if (atAny({"INC", "DEC"})) {                       // prefix
+            Token op = advance();
+            Token id = expect("IDENT");
+            ExprPtr target = parseLValueAfterIdent(id);
+            auto es = make<ExprStmt>(op);
+            es->expr = unary(op, op.category == "INC" ? UnaryOp::PreInc : UnaryOp::PreDec, std::move(target));
+            return es;
+        }
+        if (at("IDENT")) {
+            Token id = advance();
+            ExprPtr target = parseLValueAfterIdent(id);
+            if (atAny({"INC", "DEC"})) {                   // postfix
+                Token op = advance();
+                auto es = make<ExprStmt>(id);
+                es->expr = unary(op, op.category == "INC" ? UnaryOp::PostInc : UnaryOp::PostDec, std::move(target));
+                return es;
+            }
+            if (at("ASSIGN")) {                            // assignment
+                advance();
+                auto as = make<AssignStmt>(id);
+                as->target = std::move(target);
+                as->value = parseExpr();
+                return as;
+            }
+            fail(cur(), "expected '++', '--' or '=' after the loop variable, found " + found(cur()));
+        }
+        fail(cur(), "expected a loop step (i++, i--, ++i, --i or an assignment), found " + found(cur()));
     }
 
     StmtPtr parseReturn() {

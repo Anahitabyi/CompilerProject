@@ -1,7 +1,7 @@
 # قرارداد AST میان Parser (نفر ۲) و تحلیل معنایی (نفر ۳)
 
-نسخه: MiniC V9 · فایل‌های مرجع: `include/minic/ast.hpp`، `include/minic/parser.hpp`
-گرامر: `MiniC\_V9\_Grammar.ebnf` (مرجع) و `MiniC\_V9\_Parser.bnf` (LL(1))
+نسخه: MiniC V10 · فایل‌های مرجع: `include/minic/ast.hpp`، `include/minic/parser.hpp`
+گرامر: `MiniC\_V10\_Grammar.ebnf` (مرجع) و `MiniC\_V10\_Parser.bnf` (LL(1))
 
 ## ۱. نحوهٔ استفاده
 
@@ -33,7 +33,7 @@ else { analyze(\*r.ast); }                      // r.ast از نوع std::unique
 |`ExprStmt`|`expr`|فراخوانی، `i++` و مانند آن|
 |`IfStmt`|`cond`, `thenBranch`, `elseBranch`|هر دو شاخه هر `Stmt` ی هستند (لزوماً `Block` نه). `else if` = `IfStmt` در `elseBranch`|
 |`WhileStmt`|`cond`, `body`|`body` هر `Stmt` ی است (`Block` فقط وقتی در متن آکولاد هست)|
-|`ForStmt`|`init`, `cond`, `post`, `body`|`init`: `VarDecl` / `AssignStmt` / null. `cond`: ممکن است null (یعنی همیشه درست). `post`: `AssignStmt` / `ExprStmt` / null. `body` هر `Stmt` ی است (مثل `WhileStmt`)|
+|`ForStmt`|`init`, `cond`, `post`, `body`|`init`: `VarDecl` / `AssignStmt` / null. `cond`: ممکن است null (یعنی همیشه درست). `post`: `AssignStmt` (`i = e`)، `ExprStmt` حاوی `UnaryExpr` (`i++`، `i--`، `++i`، `--i`، `a\[k]++`) یا null؛ هیچ عبارت دیگری نمی‌آید. `body` هر `Stmt` ی است (مثل `WhileStmt`)|
 |`ReturnStmt`|`value`|null برای `return;`|
 |`PrintStmt`|`expr`||
 |`BreakStmt`, `ContinueStmt`|-||
@@ -70,7 +70,7 @@ else { analyze(\*r.ast); }                      // r.ast از نوع std::unique
 * `void` فقط نوع بازگشتی است. آرایه پارامتر یا `final` نمی‌شود.
 * اندازهٔ آرایه یک `INT\_LITERAL` است. `final` همیشه مقدار اولیه دارد.
 * توابع تودرتو نداریم. بدنهٔ `if`/`else`/`while`/`for` همیشه وجود دارد (`while (c)` بدون دستور بعدی خطای نحوی است).
-* در `for`، init حداکثر یک تعریف یا یک انتساب است.
+* در `for`، init حداکثر یک تعریف اسکالر (نه آرایه) یا یک انتساب است. گام (`post`) فقط `++`/`--` یا انتساب روی یک متغیر یا عنصر آرایه است.
 
 ## ۵. بررسی‌هایی که با نفر ۳ است
 
