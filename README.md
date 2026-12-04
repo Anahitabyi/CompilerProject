@@ -1,36 +1,36 @@
-# MiniC Compiler: Front End (فاز اول)
+# MiniC Compiler: Front End (Phase 1)
 
-کامپایلر زبان MiniC برای درس اصول طراحی کامپایلر. این مخزن Front End را پیاده می‌کند: تحلیل واژگانی، تحلیل نحوی، AST، جدول نمادها و تحلیل معنایی.
+A compiler for the MiniC language, built for the Compiler Design course. This repository implements the front end: lexical analysis, parsing, the AST, the symbol table, and semantic analysis.
 
-این README مربوط به **بخش تحلیل معنایی و جدول نمادها (نفر ۳)** است و نحوهٔ اتصال آن به Lexer و Parser را توضیح می‌دهد.
+This README covers the **semantic analysis and symbol table component (Person 3)** and explains how it connects to the Lexer and Parser.
 
-## ساختار پروژه
+## Project structure
 
 ```
 include/minic/
-    scanner.hpp      Lexer (نفر ۱)
-    ast.hpp          گره‌های AST (نفر ۲)
-    parser.hpp       Parser (نفر ۲)
-    symbol.hpp       Symbol و SymbolTable (نفر ۳)
-    semantic.hpp     SemanticAnalyzer (نفر ۳)
+    scanner.hpp      Lexer (Person 1)
+    ast.hpp          AST nodes (Person 2)
+    parser.hpp       Parser (Person 2)
+    symbol.hpp       Symbol and SymbolTable (Person 3)
+    semantic.hpp     SemanticAnalyzer (Person 3)
 src/
     scanner.cpp, parser.cpp, ast_dump.cpp, symbol.cpp, semantic.cpp
 examples/
-    semantic_demo.cpp    اتصال سرتاسری: فایل .mc ← Lexer ← Parser ← تحلیل معنایی
+    semantic_demo.cpp    End-to-end driver: .mc file -> Lexer -> Parser -> semantic analysis
 tests/
-    symbol_tests.cpp, semantic_tests.cpp    تست‌های واحد روی درخت دستی
-    integration/                            ورودی‌های سرتاسری نفر ۱
-    semantic/                               برنامه‌های نمونهٔ معنایی (.mc)
+    symbol_tests.cpp, semantic_tests.cpp    Unit tests on hand-built trees
+    integration/                            End-to-end inputs (Person 1)
+    semantic/                               Semantic sample programs (.mc)
 docs/
-    semantic_analysis.md    مستندات جدول نمادها و قواعد معنایی
-    semantic_results.md     نتیجهٔ اجرای سرتاسری نمونه‌ها
+    semantic_analysis.md    Symbol table and semantic rules documentation
+    semantic_results.md     Results of running the samples end to end
 ```
 
-## پیش‌نیاز
+## Requirements
 
-کامپایلر `g++` با پشتیبانی از C++17 (مثلاً MinGW در ویندوز). دستورها از ریشهٔ مخزن اجرا می‌شوند.
+`g++` with C++17 support (for example MinGW on Windows). All commands below are run from the repository root.
 
-## تست‌های واحد
+## Unit tests
 
 ```
 g++ -std=c++17 -Iinclude src/symbol.cpp tests/symbol_tests.cpp -o symbol_tests.exe
@@ -40,9 +40,9 @@ g++ -std=c++17 -Iinclude src/symbol.cpp src/semantic.cpp tests/semantic_tests.cp
 semantic_tests.exe
 ```
 
-خروجی درست: `all symbol tests passed` و `all semantic tests passed`.
+Expected output: `all symbol tests passed` and `all semantic tests passed`.
 
-## اجرای سرتاسری روی یک فایل MiniC
+## Running on a MiniC file
 
 ```
 g++ -std=c++17 -Iinclude src/scanner.cpp src/parser.cpp src/ast_dump.cpp src/symbol.cpp src/semantic.cpp examples/semantic_demo.cpp -o semantic_demo.exe
@@ -50,34 +50,34 @@ semantic_demo.exe tests/semantic/valid_all.mc
 semantic_demo.exe tests/semantic/err_types.mc
 ```
 
-افزودن `--ast` در انتها، درخت نحو را هم چاپ می‌کند:
+Adding `--ast` at the end also prints the syntax tree:
 
 ```
 semantic_demo.exe tests/semantic/valid_all.mc --ast
 ```
 
-(در cmd ویندوز مسیرها را با `\` بنویسید، مثلاً `tests\semantic\valid_all.mc`.)
+In the Windows cmd shell, write paths with backslashes, for example `tests\semantic\valid_all.mc`.
 
-خروجی‌ها:
+Output:
 
-| وضعیت | خروجی |
+| Situation | Output |
 |---|---|
-| خطای واژگانی | `Lexical error: …` |
-| خطای نحوی | `Syntax error at <line>:<column>: …` (تحلیل معنایی اجرا نمی‌شود) |
-| خطای معنایی | `Semantic error at <line>:<column>: …` |
-| بدون خطا | `Semantic analysis OK` |
+| Lexical error | `Lexical error: ...` |
+| Syntax error | `Syntax error at <line>:<column>: ...` (semantic analysis is skipped) |
+| Semantic error | `Semantic error at <line>:<column>: ...` |
+| No errors | `Semantic analysis OK` |
 
-## برنامه‌های نمونه
+## Sample programs
 
-| فایل | محتوا | نتیجهٔ مورد انتظار |
+| File | Content | Expected result |
 |---|---|---|
-| `tests/semantic/valid_all.mc` | سراسری، `final`، بازگشت، آرایه، `for`، `while`، `break`، منطقی | `Semantic analysis OK` |
-| `tests/semantic/err_types.mc` | نوع در عبارت، انتساب و شرط `if` | ۳ خطا (خطوط ۴، ۵، ۶) |
-| `tests/semantic/err_final_array.mc` | انتساب به `final`، اندیس `bool`، آرایه بدون اندیس | ۳ خطا (خطوط ۳، ۵، ۶) |
-| `tests/semantic/err_call_return.mc` | `return` و فراخوانی نادرست | ۶ خطا (خطوط ۵، ۸، ۱۱ تا ۱۴) |
-| `tests/semantic/err_scope_loop.mc` | تعریف دوباره، تعریف‌نشده، `break` بیرون حلقه | ۴ خطا (خطوط ۴، ۵، ۶، ۹) |
+| `tests/semantic/valid_all.mc` | Globals, `final`, recursion, arrays, `for`, `while`, `break`, boolean logic | `Semantic analysis OK` |
+| `tests/semantic/err_types.mc` | Type errors in an expression, an assignment, and an `if` condition | 3 errors (lines 4, 5, 6) |
+| `tests/semantic/err_final_array.mc` | Assignment to `final`, `bool` array index, array used without an index | 3 errors (lines 3, 5, 6) |
+| `tests/semantic/err_call_return.mc` | Invalid `return` statements and calls | 6 errors (lines 5, 8, 11 to 14) |
+| `tests/semantic/err_scope_loop.mc` | Redefinition, undeclared names, `break` outside a loop | 4 errors (lines 4, 5, 6, 9) |
 
-## استفاده در کد
+## Using the analyzer in code
 
 ```cpp
 #include "minic/parser.hpp"
@@ -94,8 +94,8 @@ if (r.errors.empty()) {
 }
 ```
 
-پس از تحلیل موفق، هر گرهٔ عبارت دو فیلد دارد: `annotatedType` (`"int"`، `"bool"`، `"void"`) و `symbol` (اشاره‌گر به تعریف، با `static_cast<const minic::Symbol*>` خوانده می‌شود).
+After a successful analysis, every expression node carries two fields: `annotatedType` (`"int"`, `"bool"`, or `"void"`) and `symbol` (a pointer to the definition, read with `static_cast<const minic::Symbol*>`).
 
-## مستندات بیشتر
+## Further documentation
 
-جزئیات جدول نمادها، قواعد حوزه‌بندی، قواعد نوع، قالب و مکان خطا و تصمیم‌های طراحی در [`docs/semantic_analysis.md`](docs/semantic_analysis.md) آمده است.
+The symbol table, scoping rules, type rules, error format and positions, and design decisions are described in [`docs/semantic_analysis.md`](docs/semantic_analysis.md).
