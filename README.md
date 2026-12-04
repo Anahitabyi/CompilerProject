@@ -97,3 +97,4 @@ This test runs the scanner and parser. The full pipeline, including
 semantic analysis, was tested separately on Sara's commit `fe1f199`.
 See [the integration checks](docs/day9_checks.md) for the other inputs
 and their results.
+For the semantic analysis and symbol table component, see [docs/semantic_README.md](docs/semantic_README.md).
