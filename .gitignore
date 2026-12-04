@@ -1,0 +1,8 @@
+# Local executables and build output
+*.exe
+*.o
+*.obj
+*.out
+
+# VS Code settings
+.vscode/
