@@ -1,8 +1,5 @@
-# Local executables and build output
-*.exe
-*.o
-*.obj
-*.out
 
-# VS Code settings
+/scanner_demo.exe
+/scanner_tests.exe
+*.exe
 .vscode/

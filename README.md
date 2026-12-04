@@ -1,101 +1,100 @@
-# MiniC Compiler: Front End (Phase 1)
+# MiniC Compiler Project
 
-A compiler for the MiniC language, built for the Compiler Design course. This repository implements the front end: lexical analysis, parsing, the AST, the symbol table, and semantic analysis.
+The MiniC scanner reads source code and reports each token's category, text, line, and column.
 
-This README covers the **semantic analysis and symbol table component (Person 3)** and explains how it connects to the Lexer and Parser.
+## Build and run the scanner
 
-## Project structure
+Run these commands from the project root in Git Bash with a C++17 compiler:
 
-```
-include/minic/
-    scanner.hpp      Lexer (Person 1)
-    ast.hpp          AST nodes (Person 2)
-    parser.hpp       Parser (Person 2)
-    symbol.hpp       Symbol and SymbolTable (Person 3)
-    semantic.hpp     SemanticAnalyzer (Person 3)
-src/
-    scanner.cpp, parser.cpp, ast_dump.cpp, symbol.cpp, semantic.cpp
-examples/
-    semantic_demo.cpp    End-to-end driver: .mc file -> Lexer -> Parser -> semantic analysis
-tests/
-    symbol_tests.cpp, semantic_tests.cpp    Unit tests on hand-built trees
-    integration/                            End-to-end inputs (Person 1)
-    semantic/                               Semantic sample programs (.mc)
-docs/
-    semantic_analysis.md    Symbol table and semantic rules documentation
-    semantic_results.md     Results of running the samples end to end
+```bash
+g++ -std=c++17 -Iinclude src/scanner.cpp examples/scanner_demo.cpp -o scanner_demo.exe
+./scanner_demo.exe --file tests/integration/demo_valid.mc
 ```
 
-## Requirements
+## Run scanner tests
 
-`g++` with C++17 support (for example MinGW on Windows). All commands below are run from the repository root.
-
-## Unit tests
-
-```
-g++ -std=c++17 -Iinclude src/symbol.cpp tests/symbol_tests.cpp -o symbol_tests.exe
-symbol_tests.exe
-
-g++ -std=c++17 -Iinclude src/symbol.cpp src/semantic.cpp tests/semantic_tests.cpp -o semantic_tests.exe
-semantic_tests.exe
+```bash
+g++ -std=c++17 -Iinclude src/scanner.cpp tests/scanner_tests.cpp -o scanner_tests.exe
+./scanner_tests.exe
 ```
 
-Expected output: `all symbol tests passed` and `all semantic tests passed`.
+See [the scanner contract and file-mode results](docs/scanner_tokens.md) for the token table and sample results.
 
-## Running on a MiniC file
+## MiniC v10 grammar analysis
 
+Source commit: `794186c` on Shima's branch.
+
+- [Parser FIRST and FOLLOW](docs/grammar_first_follow_bnf.md)
+- [Reference FIRST and FOLLOW](docs/grammar_first_follow_ebnf.md)
+- [Predictive parsing table](docs/parsing_table_v10.md)
+- [Integration checks](docs/day9_checks.md)
+
+### Worked example
+
+`ForPostOpt` expands to `ForPost` or `eps`. `ForPost` starts with `IDENT`, `INC`, or `DEC`.
+Thus `FIRST(ForPostOpt) = { IDENT, INC, DEC, eps }`.
+`RPAREN` immediately follows `ForPostOpt`, so `FOLLOW(ForPostOpt) = { RPAREN }`.
+On `RPAREN`, select `eps`. Prefix `++` and `--` are intentional extensions.
+
+The table records both choices for `ElseOpt` on `KW_ELSE`.
+Rule P1 selects `KW_ELSE Statement`, attaching `else` to the nearest unmatched `if`.
+See [`loops_v10.mc`](tests/integration/loops_v10.mc). The v4 table is historical.
+
+### Reproduce the reports in Git Bash
+
+```bash
+(
+    set -e
+    tmp=$(mktemp -d)
+    git show 794186c:Grammar-V10.ebnf > "$tmp/Grammar-V10.ebnf"
+    git show 794186c:Grammer-Parser-V10.bnf > "$tmp/Grammer-Parser-V10.bnf"
+    g++ -std=c++17 tools/first_follow.cpp -o "$tmp/sets.exe"
+    g++ -std=c++17 tools/parsing_table.cpp -o "$tmp/table.exe"
+    "$tmp/sets.exe" "$tmp/Grammar-V10.ebnf" docs/grammar_first_follow_ebnf.md 794186c
+    "$tmp/sets.exe" "$tmp/Grammer-Parser-V10.bnf" docs/grammar_first_follow_bnf.md 794186c
+    "$tmp/table.exe" "$tmp/Grammer-Parser-V10.bnf" docs/grammar_first_follow_bnf.md docs/parsing_table_v10.md
+)
 ```
-g++ -std=c++17 -Iinclude src/scanner.cpp src/parser.cpp src/ast_dump.cpp src/symbol.cpp src/semantic.cpp examples/semantic_demo.cpp -o semantic_demo.exe
-semantic_demo.exe tests/semantic/valid_all.mc
-semantic_demo.exe tests/semantic/err_types.mc
-```
 
-Adding `--ast` at the end also prints the syntax tree:
+## Run the scanner + parser integration test
 
-```
-semantic_demo.exe tests/semantic/valid_all.mc --ast
-```
+From the repository root in PowerShell, build the test driver with this
+branch's scanner and the v10 parser from Shima's commit `794186c`.
+The build files go in a temporary directory.
 
-In the Windows cmd shell, write paths with backslashes, for example `tests\semantic\valid_all.mc`.
+```powershell
+$env:Path = "C:\msys64\ucrt64\bin;$env:Path"
 
-Output:
+& {
+    $dir = Join-Path $env:TEMP ("MiniC-check-" + [guid]::NewGuid().ToString("N"))
+    $headers = Join-Path $dir 'include\minic'
+    $zip = Join-Path $dir 'parser.zip'
+    $exe = Join-Path $dir 'integration_demo.exe'
 
-| Situation | Output |
-|---|---|
-| Lexical error | `Lexical error: ...` |
-| Syntax error | `Syntax error at <line>:<column>: ...` (semantic analysis is skipped) |
-| Semantic error | `Semantic error at <line>:<column>: ...` |
-| No errors | `Semantic analysis OK` |
+    New-Item -ItemType Directory -Path $headers -Force | Out-Null
+    git archive --format=zip --output="$zip" 794186c ast.hpp parser.hpp parser.cpp ast_dump.cpp
+    if ($LASTEXITCODE -ne 0) { throw 'Run git fetch origin, then try again.' }
 
-## Sample programs
+    Expand-Archive -LiteralPath $zip -DestinationPath $dir
+    Copy-Item -Path "$dir\ast.hpp","$dir\parser.hpp" -Destination $headers
 
-| File | Content | Expected result |
-|---|---|---|
-| `tests/semantic/valid_all.mc` | Globals, `final`, recursion, arrays, `for`, `while`, `break`, boolean logic | `Semantic analysis OK` |
-| `tests/semantic/err_types.mc` | Type errors in an expression, an assignment, and an `if` condition | 3 errors (lines 4, 5, 6) |
-| `tests/semantic/err_final_array.mc` | Assignment to `final`, `bool` array index, array used without an index | 3 errors (lines 3, 5, 6) |
-| `tests/semantic/err_call_return.mc` | Invalid `return` statements and calls | 6 errors (lines 5, 8, 11 to 14) |
-| `tests/semantic/err_scope_loop.mc` | Redefinition, undeclared names, `break` outside a loop | 4 errors (lines 4, 5, 6, 9) |
+    g++ -std=c++17 -Wall -Wextra -I include -I "$dir\include" `
+        src/scanner.cpp "$dir\parser.cpp" "$dir\ast_dump.cpp" `
+        examples/integration_demo.cpp -o "$exe"
+    if ($LASTEXITCODE -ne 0) { throw 'Build failed.' }
 
-## Using the analyzer in code
-
-```cpp
-#include "minic/parser.hpp"
-#include "minic/scanner.hpp"
-#include "minic/semantic.hpp"
-
-auto tokens = minic::scan(source);
-minic::ParseResult r = minic::parse(tokens);
-if (r.errors.empty()) {
-    minic::SemanticAnalyzer analyzer;
-    if (!analyzer.analyze(*r.ast)) {
-        for (auto& e : analyzer.errors()) std::cout << e.format() << "\n";
-    }
+    & $exe 'tests/integration/demo_valid.mc'
 }
 ```
 
-After a successful analysis, every expression node carries two fields: `annotatedType` (`"int"`, `"bool"`, or `"void"`) and `symbol` (a pointer to the definition, read with `static_cast<const minic::Symbol*>`).
+Expected AST:
 
-## Further documentation
+```text
+(Program (Func void demo (params) (Block (VarDecl int x (+ 2 3)) (Print x))))
+```
 
-The symbol table, scoping rules, type rules, error format and positions, and design decisions are described in [`docs/semantic_analysis.md`](docs/semantic_analysis.md).
+This test runs the scanner and parser. The full pipeline, including
+semantic analysis, was tested separately on Sara's commit `fe1f199`.
+See [the integration checks](docs/day9_checks.md) for the other inputs
+and their results.
+For the semantic analysis and symbol table component, see [docs/semantic_README.md](docs/semantic_README.md).

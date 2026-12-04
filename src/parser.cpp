@@ -1,12 +1,3 @@
-// parser.cpp - recursive-descent parser for MiniC V10 (Person 2).
-// One function per nonterminal of MiniC_V10_Parser.bnf.
-//   P1 dangling else : parseIf always takes "else" when it sees it
-//                      (loops are transparent: their body is a Statement)
-//   P2 assignment    : left side checked after "=" (parseExprOrAssign)
-//   P3 AST building  : every *Tail rule is a left-to-right loop
-// Error recovery: panic mode. A failed statement is skipped up to ';'
-// (consumed), '}' or a statement keyword; a failed top-level declaration is
-// skipped up to the end of the declaration or the next declaration keyword.
 #include "minic/parser.hpp"
 
 #include <initializer_list>
@@ -306,7 +297,7 @@ private:
         expect("LPAREN");
         n->cond = parseExpr();
         expect("RPAREN");
-        n->body = parseStatement();       // V9: any Statement
+        n->body = parseStatement();
         return n;
     }
 
@@ -336,7 +327,7 @@ private:
         expect("SEMICOLON");
         if (!at("RPAREN")) n->post = parseForPost();      // ForPostOpt
         expect("RPAREN");
-        n->body = parseStatement();                       // V9: any Statement
+        n->body = parseStatement();
         return n;
     }
 
@@ -405,7 +396,7 @@ private:
         return n;
     }
 
-    // ExprOrAssign -> Expr AssignTail                              (rule P2)
+    // ExprOrAssign -> Expr AssignTail      
     StmtPtr parseExprOrAssign() {
         Token first = cur();
         ExprPtr lhs = parseExpr();
@@ -540,11 +531,11 @@ private:
     }
 };
 
-}  // namespace
+}
 
 ParseResult parse(const std::vector<Token>& tokens) {
     Parser p(tokens);
     return p.run();
 }
 
-}  // namespace minic
+}
