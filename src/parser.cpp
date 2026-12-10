@@ -84,7 +84,7 @@ private:
             fail(cur(), "expected " + pretty(cat) + ", found " + found(cur()));
         return advance();
     }
-
+    // ')' closing an if/while/for/parameter list. If it is missing but the body '{' follows, record the error and carry on as if ')' had been there (no exception), so the body is still parsed and no cascade of follow-up errors appears.
     void expectCloseParen(const char* what) {
         if (at("RPAREN")) { advance(); return; }
         std::string msg;
@@ -96,7 +96,7 @@ private:
         if (at("LBRACE")) { report(cur(), msg); return; }
         fail(cur(), msg);
     }
-
+    // ';' ending a statement. If it is missing but the next token clearly starts something new (next line, '}' or end of file), record the error and continue as if ';' had been there, so the following statement is not swallowed.
     void expectSemicolon() {
         if (at("SEMICOLON")) { advance(); return; }
         std::string msg = "expected ';', found " + found(cur());
@@ -119,20 +119,28 @@ private:
                       "KW_CONTINUE", "KW_INT", "KW_BOOL", "KW_FINAL"});
     }
 
+    // After recovering from a broken statement, a directly following 'else' belongs to the statement we just threw away (e.g. "if (x = 5) {...} else {...}"); skip the keyword so it does not produce a second, misleading error.
+    void skipOrphanElse() {
+        if (at("KW_ELSE")) advance();
+    }
+
+    // Skip tokens until a statement boundary. Braces opened while skipping are matched, so the inside of a skipped '{ ... }' is never mistaken for the end of the enclosing block.
     void syncStatement() {
         int depth = 0;
         while (!at("EOF")) {
             if (depth == 0) {
-                if (at("SEMICOLON")) { advance(); return; }
+                if (at("SEMICOLON")) { advance(); skipOrphanElse(); return; }
                 if (at("RBRACE")) return;
+                if (at("KW_ELSE")) { advance(); return; }
                 if (isStmtKeyword()) return;
             }
             if (at("LBRACE")) ++depth;
             else if (at("RBRACE")) {
                 --depth;
                 advance();
-                if (depth == 0) {
-                    if (at("SEMICOLON")) advance();
+                if (depth == 0) {            // the skipped block is now fully closed
+                    if (at("SEMICOLON")) advance();   // e.g. the ';' after an initializer list
+                    skipOrphanElse();
                     return;
                 }
                 continue;
@@ -141,6 +149,8 @@ private:
         }
     }
 
+    // Error inside "= { ... }": skip to (and consume) the '}' that closes the list.
+    // Stops without consuming at ';' or EOF if the list was never closed.
     void skipInitList() {
         int depth = 1;
         while (!at("EOF") && !at("SEMICOLON")) {
@@ -207,7 +217,7 @@ private:
         }
     }
 
-    // VarRest -> ArraySuffix InitializerOpt SEMICOLON
+    // VarRest -> ArraySuffix InitializerOpt SEMICOLON   (after "Type IDENT")
     std::unique_ptr<VarDecl> parseVarRest(TypeKind ty, const Token& typeTok, const Token& name) {
         auto d = make<VarDecl>(typeTok);
         d->type = ty;
@@ -229,7 +239,7 @@ private:
                     while (at("COMMA")) { advance(); d->initList.push_back(parseExpr()); }
                     expect("RBRACE");
                 } catch (SyntaxError&) {
-                    skipInitList();               
+                    skipInitList();               // never let this list's '}' close an outer block
                     throw;
                 }
             } else {
@@ -473,7 +483,7 @@ private:
         return es;
     }
 
-    // ---------- expressions (P3) ----------
+    // ---------- expressions (each *Tail is a left-to-right loop, rule P3) ----------
     ExprPtr binary(const Token& op, ExprPtr l, ExprPtr r) {
         auto b = make<BinaryExpr>(op);
         b->op = op.lexeme;

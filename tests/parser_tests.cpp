@@ -207,6 +207,12 @@ int main() {
     err({"two statements on one line without ';' do not both vanish",
          "int main() {\n    int x = 1 int y = 2;\n    return 0;\n}\n", 1, 2, -1, "expected ';'", "(Return 0)"});
 
+    err({"error in if-condition does not orphan the else",
+         "int main() {\n    if (x = 5) { print 1; } else { print 2; }\n    return 0;\n}\n",
+         1, 2, 11, "assignment", "(Return 0)"});
+    err({"error in then-branch does not orphan the else",
+         "int main() {\n    if (y) z = ; else w = 1;\n    return 0;\n}\n",
+         1, 2, 16, "expected an expression", "(Return 0)"});
     err({"init list: trailing comma does not close the function",
          "int main() {\n    int a[2] = {1, 2,};\n    return 0;\n}\n", 1, 2, 22, "expected an expression", "(Return 0)"});
     err({"init list: missing '}' before ';'",
