@@ -21,7 +21,7 @@
 |-|-|-|
 |۱|`( )`|-|
 |۲|`not` ، `-` یکانی ، `++` ، `--`|راست به چپ (پیشوندی)|
-|۳|`\*` ، `/` ، `%`|چپ|
+|۳|`\\\*` ، `/` ، `%`|چپ|
 |۴|`+` ، `-`|چپ|
 |۵|`<` ، `>` ، `<=` ، `>=`|چپ|
 |۶|`==` ، `!=`|چپ|
@@ -35,24 +35,24 @@
 ```
 int x;                      int x = 10;               final int K = 10;
 bool b = true;              final bool B = false;
-int a\[10];                  int a\[3] = {1, 2, 3};
-x = x + 1;                  a\[i] = 5;                 i++;   --i;
+int a\\\[10];                  int a\\\[3] = {1, 2, 3};
+x = x + 1;                  a\\\[i] = 5;                 i++;   --i;
 if (c) s1; else s2;         while (c) s;              for (int i = 0; i < n; i++) s;
 for (;;) { break; }         print x;                  print "hello";
 return;                     return x + 1;
 int f(int a, bool b) { ... }       void g() { ... }       f(1, true);
-// تک‌خطی          /\* چندخطی \*/
+// تک‌خطی          /\\\* چندخطی \\\*/
 ```
 
-کل برنامه فقط تعریف سراسری متغیر، ثابت و تابع است. تصمیم‌های ریز (دستور خالی، `for`، رشته، ...) در `grammar\_decisions.md` آمده‌اند.
+کل برنامه فقط تعریف سراسری متغیر، ثابت و تابع است. تصمیم‌های ریز (دستور خالی، `for`، رشته، ...) در `grammar\\\_decisions.md` آمده‌اند.
 
 \---
 
 ## ۲. روش پیاده‌سازی Parser
 
-Parser به روش **پیمایش بازگشتی پیش‌بین (predictive recursive descent)** با یک توکن پیش‌نگر است و از صفر نوشته شده. برای هر گروه نامحل‌های گرامر LL(1) یک تابع وجود دارد و هر تابع با `at(نوع‌توکن)` بین تولیدها انتخاب می‌کند. این انتخاب‌ها همان سلول‌های جدول تجزیه‌اند. خود جدول به‌صورت ماتریس در برنامه ذخیره نشده؛ سند و مبنای درستی تصمیم‌هاست.
+Parser به روش **پیمایش بازگشتی پیش‌بین (predictive recursive descent)** با یک توکن پیش‌نگر است و از صفر نوشته شده. برای هر گروه ناپایانه‌های گرامر LL(1) یک تابع وجود دارد و هر تابع با `at(نوع‌توکن)` بین تولیدها انتخاب می‌کند. این انتخاب‌ها همان سلول‌های جدول تجزیه‌اند. خود جدول به‌صورت ماتریس در برنامه ذخیره نشده؛ سند و مبنای درستی تصمیم‌هاست.
 
-|نامحل‌های گرامر|تابع در `parser.cpp`|
+|ناپایانه‌های گرامر|تابع در `parser.cpp`|
 |-|-|
 |`Program`, `TopLevelDeclList`|`parseProgram` (حلقه)|
 |`TopLevelDecl`, `TopRest`|`parseTopLevelDecl`|
@@ -67,7 +67,7 @@ Parser به روش **پیمایش بازگشتی پیش‌بین (predictive rec
 |`ForPostOpt`, `ForPost`, `PostTail`, `LValueTail`|`parseForPost`, `parseLValueAfterIdent`|
 |`ReturnStmt`، `PrintStmt`|`parseReturn`، `parsePrint`|
 |`ExprOrAssign`, `AssignTail`|`parseExprOrAssign`|
-|`Expr`, `OrExpr` ... `MulExpr` و `\*Tail`ها|`parseExpr`, `parseOr`, `parseAnd`, `parseEq`, `parseRel`, `parseAdd`, `parseMul`|
+|`Expr`, `OrExpr` ... `MulExpr` و `\\\*Tail`ها|`parseExpr`, `parseOr`, `parseAnd`, `parseEq`, `parseRel`, `parseAdd`, `parseMul`|
 |`UnaryExpr`|`parseUnary`|
 |`PostfixExpr`, `PostfixOpt`|`parsePostfix`|
 |`Primary`, `IdentifierTail`, `ArgListOpt`, `ArgList`, `ArgListTail`|`parsePrimary`|
@@ -89,7 +89,7 @@ AddExpr     → MulExpr AddExprTail
 AddExprTail → PLUS MulExpr AddExprTail | MINUS MulExpr AddExprTail | ε
 ```
 
-همین الگو برای `or`، `and`، `==`/`!=`، `<`/`>`/`<=`/`>=` و `\*`/`/`/`%` تکرار شده است. نامحل `Tail` در کد به **حلقه** تبدیل می‌شود:
+همین الگو برای `or`، `and`، `==`/`!=`، `<`/`>`/`<=`/`>=` و `\\\*`/`/`/`%` تکرار شده است. ناپایانه `Tail` در کد به **حلقه** تبدیل می‌شود:
 
 ```cpp
 ExprPtr parseAdd() {
@@ -116,11 +116,11 @@ ExprPtr parseAdd() {
 
 |قبل از فاکتورگیری|بعد|
 |-|-|
-|`VarDecl → Type IDENT ...` و `FunctionDecl → Type IDENT (...)`|`TopLevelDecl → Type IDENT TopRest`؛ `TopRest → VarRest \| FuncRest` (انتخاب با `(` یا `=`/`\[`/`;`)|
+|`VarDecl → Type IDENT ...` و `FunctionDecl → Type IDENT (...)`|`TopLevelDecl → Type IDENT TopRest`؛ `TopRest → VarRest \| FuncRest` (انتخاب با `(` یا `=`/`\\\[`/`;`)|
 |`AssignStmt → IDENT ...` و `ExprStmt → IDENT ...`|`ExprOrAssign → Expr AssignTail`؛ `AssignTail → = Expr \| ε`|
-|`Primary → IDENT \| IDENT(...) \| IDENT\[...]`|`Primary → IDENT IdentifierTail`|
+|`Primary → IDENT \| IDENT(...) \| IDENT\\\[...]`|`Primary → IDENT IdentifierTail`|
 |`ForPost → i++ \| i-- \| i = e` (هر سه با `IDENT`)|`ForPost → IDENT LValueTail PostTail`|
-|`ForInit → Type IDENT \[= Expr] \| LValue = Expr`|شاخه با `Type` یا `IDENT`|
+|`ForInit → Type IDENT \\\[= Expr] \| LValue = Expr`|شاخه با `Type` یا `IDENT`|
 
 نکتهٔ ظریف `ExprOrAssign`: چون سمت چپ `=` اول به‌عنوان `Expr` خوانده می‌شود، `5 = x;` از تجزیه می‌گذرد. Parser بعد از دیدن `=` بررسی می‌کند که سمت چپ `Identifier` یا `ArrayAccess` باشد، وگرنه خطای `invalid assignment target` می‌دهد.
 
@@ -131,21 +131,21 @@ ExprPtr parseAdd() {
 با محاسبهٔ FIRST و FOLLOW:
 
 ```
-IfStatement → KW\_IF ( Expr ) Statement ElseOpt
-ElseOpt     → KW\_ELSE Statement | ε
+IfStatement → KW\\\_IF ( Expr ) Statement ElseOpt
+ElseOpt     → KW\\\_ELSE Statement | ε
 
-FIRST(ElseOpt)  = { KW\_ELSE, ε }
-FOLLOW(ElseOpt) ∋ KW\_ELSE         (چون Statement می‌تواند خودش به یک if بدون else ختم شود
+FIRST(ElseOpt)  = { KW\\\_ELSE, ε }
+FOLLOW(ElseOpt) ∋ KW\\\_ELSE         (چون Statement می‌تواند خودش به یک if بدون else ختم شود
                                    و بعد از آن else بیاید)
 ```
 
-سلول `\[ElseOpt, KW\_ELSE]` دو تولید دارد (`KW\_ELSE Statement` و `ε`)، پس گرامر در این یک سلول LL(1) نیست. این همان dangling else است و در هر گرامر LL(1) که `if` بدون آکولاد را بپذیرد وجود دارد.
+سلول `\\\[ElseOpt, KW\\\_ELSE]` دو تولید دارد (`KW\\\_ELSE Statement` و `ε`)، پس گرامر در این یک سلول LL(1) نیست. این همان dangling else است و در هر گرامر LL(1) که `if` بدون آکولاد را بپذیرد وجود دارد.
 
 **راه‌حل (قاعدهٔ P1):** هر وقت `else` دیده شد، همیشه تولید اول برداشته می‌شود:
 
 ```cpp
 n->thenBranch = parseStatement();
-if (at("KW\_ELSE")) { advance(); n->elseBranch = parseStatement(); }   // greedy
+if (at("KW\\\_ELSE")) { advance(); n->elseBranch = parseStatement(); }   // greedy
 ```
 
 چون `if` درونی زودتر به `else` می‌رسد، `else` به **نزدیک‌ترین `if` بدون `else`** وصل می‌شود، که همان معنای استاندارد زبان‌های C-مانند است.
@@ -160,52 +160,60 @@ if (a) { if (b) x = 1; } else y = 2;
 
 ۵. بازیابی از خطای نحوی
 
-Parser در **حالت panic** کار می‌کند تا چند خطا را در یک اجرا گزارش کند. قواعد در `grammar\_decisions.md` بند G16 آمده‌اند. این‌جا نتیجهٔ اجرا روی نمونه‌ها آمده است.
+Parser در \*\*حالت panic\*\* کار می‌کند تا چند خطا را در یک اجرا گزارش کند. قواعد در `grammar\\\_decisions.md` بند G16 آمده‌اند. این‌جا نتیجهٔ اجرا روی نمونه‌ها آمده است.
 
-**نمونه ۱: `)` جاافتاده**
+\*\*نمونه ۱: `)` جاافتاده\*\*
 
 ```
+
 int main() {
-    if (10 > 5 {
-        print 1;
-    }
-    return 0;
+if (10 > 5 {
+print 1;
 }
+return 0;
+}
+
 ```
 
 ```
+
 Syntax error at 2:16: expected ')' after condition, found '{'
-```
-
-فقط **یک** خطا. Parser می‌داند بعد از `{` بدنه می‌آید، خطا را ثبت می‌کند و تجزیهٔ بدنه و `return 0;` را ادامه می‌دهد.
-
-**نمونه ۲: چند خطای مستقل در یک فایل**
 
 ```
+
+فقط \*\*یک\*\* خطا. Parser می‌داند بعد از `{` بدنه می‌آید، خطا را ثبت می‌کند و تجزیهٔ بدنه و `return 0;` را ادامه می‌دهد.
+
+\*\*نمونه ۲: چند خطای مستقل در یک فایل\*\*
+
+```
+
 int main() {
-    int x = 10 +;          // ۱
-    if (x > 1 {            // ۲
-        print x            // ۳
-    }
-    int a\[2] = {1, 2,};    // ۴
-    return 0;
+int x = 10 +;          // ۱
+if (x > 1 {            // ۲
+print x            // ۳
 }
+int a\[2] = {1, 2,};    // ۴
+return 0;
+}
+
 ```
 
 ```
+
 Syntax error at 2:17: expected an expression, found ';'
 Syntax error at 3:15: expected ')' after condition, found '{'
 Syntax error at 5:5: expected ';', found '}'
 Syntax error at 6:22: expected an expression, found '}'
+
 ```
 
 هر چهار خطا گزارش شد و `return 0;` در درخت ناقص باقی ماند.
 
-**سازوکارها:**
+\*\*سازوکارها:\*\*
 
 |وضعیت|رفتار|
 |-|-|
-|خطا در یک دستور|`syncStatement`: تا `;` (مصرف می‌شود) یا `}` هم‌سطح یا کلمهٔ کلیدی شروع دستور. آکولادهای رد شده **شمرده می‌شوند** تا `}` داخلی بلوک بیرونی را نبندد|
+|خطا در یک دستور|`syncStatement`: تا `;` (مصرف می‌شود) یا `}` هم‌سطح یا کلمهٔ کلیدی شروع دستور. آکولادهای رد شده \*\*شمرده می‌شوند\*\* تا `}` داخلی بلوک بیرونی را نبندد|
 |`)` جاافتاده قبل از `{`|ثبت خطا و ادامه بدون پرتاب استثنا|
 |`;` جاافتاده قبل از خط بعد، `}` یا پایان فایل|ثبت خطا و ادامه (دستور بعدی از دست نمی‌رود)|
 |`{` جاافتاده قبل از بدنهٔ تابع (وقتی دستور بعدی شروع می‌شود)|ثبت خطا و تجزیهٔ بدنه انگار `{` نوشته شده بود|
@@ -215,14 +223,16 @@ Syntax error at 6:22: expected an expression, found '}'
 |دو خطا در یک موقعیت|فقط یک بار گزارش می‌شود|
 
 ```
+
 int f() {
-    return 1;
+return 1;
 int g() {              // 3:6 unexpected '(': functions cannot be nested (is a '}' missing ...?)
-    return 2;
+return 2;
 }                      // 6:1 expected '}', found end of file
+
 ```
 
-\---
+\\---
 
 ## ۶. درخت نحو انتزاعی (AST)
 
@@ -234,27 +244,27 @@ int g() {              // 3:6 unexpected '(': functions cannot be nested (is a '
 |دستورها|`Block`، `AssignStmt`، `ExprStmt`، `IfStmt`، `WhileStmt`، `ForStmt`، `ReturnStmt`، `PrintStmt`، `BreakStmt`، `ContinueStmt`|
 |عبارت‌ها|`Literal`، `Identifier`، `ArrayAccess`، `CallExpr`، `UnaryExpr`، `BinaryExpr`|
 
-هر گره `line` و `column` دارد. هر `Expr` دو فیلد برای تحلیل معنایی دارد: `annotatedType` و `symbol`. فهرست کامل فیلدها در `ast\_contract.md` است.
+هر گره `line` و `column` دارد. هر `Expr` دو فیلد برای تحلیل معنایی دارد: `annotatedType` و `symbol`. فهرست کامل فیلدها در `ast\\\_contract.md` است.
 
 ### ۶.۲ تصمیم‌های طراحی
 
-* **پرانتز گره نمی‌سازد.** `(a + b) \* c` مستقیم `\*(+(a,b), c)` است. AST «بدون جزئیات اضافی نحوی» است.
-* **`else if` یک `IfStmt` در `elseBranch` است.** گرهٔ جدا برای `else if` لازم نیست.
-* **بدنهٔ `if/while/for` در Block پیچیده نمی‌شود،** چون Block فقط وقتی در متن آکولاد هست ساخته می‌شود (حوزهٔ ضمنی با تحلیل معنایی است).
-* **موقعیت گره دودویی/یکانی توکن عملگر است،** تا پیام خطای معنایی به خود عملگر اشاره کند.
-* **`++`/`--` یک `UnaryExpr` با چهار حالت** (`PreInc`، `PreDec`، `PostInc`، `PostDec`) است و در `for` به‌صورت `ExprStmt` می‌آید.
+\* \*\*پرانتز گره نمی‌سازد.\*\* `(a + b) \\\* c` مستقیم `\\\*(+(a,b), c)` است. AST «بدون جزئیات اضافی نحوی» است.
+\* \*\*`else if` یک `IfStmt` در `elseBranch` است.\*\* گرهٔ جدا برای `else if` لازم نیست.
+\* \*\*بدنهٔ `if/while/for` در Block پیچیده نمی‌شود،\*\* چون Block فقط وقتی در متن آکولاد هست ساخته می‌شود (حوزهٔ ضمنی با تحلیل معنایی است).
+\* \*\*موقعیت گره دودویی/یکانی توکن عملگر است،\*\* تا پیام خطای معنایی به خود عملگر اشاره کند.
+\* \*\*`++`/`--` یک `UnaryExpr` با چهار حالت\*\* (`PreInc`، `PreDec`، `PostInc`، `PostDec`) است و در `for` به‌صورت `ExprStmt` می‌آید.
 
 ### ۶.۳ نمونه درخت
 
 ```c
-int c = a + b \* 2;
+int c = a + b \\\* 2;
 ```
 
 ```
 VarDecl  c : int
 └── BinaryExpr  +
     ├── Identifier  a
-    └── BinaryExpr  \*
+    └── BinaryExpr  \\\*
         ├── Identifier  b
         └── Literal  2
 ```
@@ -284,7 +294,7 @@ ForStmt
 ```c
 int main() {
     int a = 1; int b = 2;
-    int c = a + b \* 2;
+    int c = a + b \\\* 2;
     return c;
 }
 ```
@@ -292,14 +302,14 @@ int main() {
 ```
 بدون تحلیل معنایی:
 (Program (Func int main (params) (Block (VarDecl int a 1) (VarDecl int b 2)
-  (VarDecl int c (+ a (\* b 2))) (Return c))))
+  (VarDecl int c (+ a (\\\* b 2))) (Return c))))
 
 با تحلیل معنایی:
 (Program (Func int main (params) (Block (VarDecl int a 1:int) (VarDecl int b 2:int)
-  (VarDecl int c (+ a:int@2:5 (\* b:int@2:16 2:int):int):int) (Return c:int@3:5))))
+  (VarDecl int c (+ a:int@2:5 (\\\* b:int@2:16 2:int):int):int) (Return c:int@3:5))))
 ```
 
-: `b:int@2:16` یعنی `b` از نوع `int` است و در خط ۲ ستون ۱۶ تعریف شده. برچسب بعد از پرانتز بسته به **کل آن عبارت** تعلق دارد: `(\* b 2):int` نتیجهٔ ضرب است.
+: `b:int@2:16` یعنی `b` از نوع `int` است و در خط ۲ ستون ۱۶ تعریف شده. برچسب بعد از پرانتز بسته به **کل آن عبارت** تعلق دارد: `(\\\* b 2):int` نتیجهٔ ضرب است.
 
 \---
 
@@ -309,12 +319,12 @@ int main() {
 
 |فایل|تعداد|محتوا|
 |-|-|-|
-|`tests/parser\_tests.cpp`|۸۶|برنامه‌های معتبر (شکل دقیق درخت، اولویت، شرکت‌پذیری، dangling else، فرم‌های `for`، آرایه، تابع) و خطاهای نحوی (تعداد خطا، موقعیت، پیام و ادامهٔ بازیابی)|
-|`tests/ast\_tests.cpp`|۴۵|شکل و فیلدهای گره‌ها، موقعیت‌ها، حاشیه‌نویسی نوع، اتصال نماد (shadowing، پارامتر، ثابت، تابع، آرایه)، متن دقیق `dump`|
+|`tests/parser\\\_tests.cpp`|۸۶|برنامه‌های معتبر (شکل دقیق درخت، اولویت، شرکت‌پذیری، dangling else، فرم‌های `for`، آرایه، تابع) و خطاهای نحوی (تعداد خطا، موقعیت، پیام و ادامهٔ بازیابی)|
+|`tests/ast\\\_tests.cpp`|۴۵|شکل و فیلدهای گره‌ها، موقعیت‌ها، حاشیه‌نویسی نوع، اتصال نماد (shadowing، پارامتر، ثابت، تابع، آرایه)، متن دقیق `dump`|
 
 ```bash
-g++ -std=c++17 -Iinclude src/scanner.cpp src/parser.cpp src/ast\_dump.cpp tests/parser\_tests.cpp -o parser\_tests \&\& ./parser\_tests
-g++ -std=c++17 -Iinclude src/scanner.cpp src/parser.cpp src/ast\_dump.cpp src/semantic.cpp src/symbol.cpp tests/ast\_tests.cpp -o ast\_tests \&\& ./ast\_tests
+g++ -std=c++17 -Iinclude src/scanner.cpp src/parser.cpp src/ast\\\_dump.cpp tests/parser\\\_tests.cpp -o parser\\\_tests \\\&\\\& ./parser\\\_tests
+g++ -std=c++17 -Iinclude src/scanner.cpp src/parser.cpp src/ast\\\_dump.cpp src/semantic.cpp src/symbol.cpp tests/ast\\\_tests.cpp -o ast\\\_tests \\\&\\\& ./ast\\\_tests
 ```
 
 ### نتیجهٔ مرحلهٔ نحوی روی تست‌های ورودی سراسری
@@ -324,7 +334,7 @@ g++ -std=c++17 -Iinclude src/scanner.cpp src/parser.cpp src/ast\_dump.cpp src/se
 |۱ تا ۷، ۱۴، ۲۴|برنامهٔ معتبر|۰ خطای نحوی، AST ساخته شد|
 |۸|`;` جاافتاده|۱ خطا: `3:5 expected ';', found 'return'`|
 |۹|`)` جاافتاده|۱ خطا: `2:16 expected ')' after condition, found '{'`|
-|۱۰|`10 + \* 5`|۱ خطا: `2:18 expected an expression, found '\*'`|
+|۱۰|`10 + \\\* 5`|۱ خطا: `2:18 expected an expression, found '\\\*'`|
 |۱۱|`int sum(int a, int b {`|۱ خطا: `1:22 expected ')' after parameter list, found '{'`|
 |۱۲|کاراکتر `@`|خطای واژگانی `2:16` (در Lexer، Parser اجرا نمی‌شود)|
 |۱۳|`int 123abc = 10;`|۱ خطا: `2:9 expected identifier, found '123'` (حالت ۱ از دو حالت مجاز تست)|
