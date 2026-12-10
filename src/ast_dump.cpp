@@ -1,11 +1,18 @@
 #include <string>
 
 #include "minic/parser.hpp"
+#include "minic/symbol.hpp"
 
 namespace minic {
 namespace {
+std::string defTag(const Expr& e) {
+    const auto* s = static_cast<const Symbol*>(e.symbol);
+    if (!s) return "";
+    return "@" + std::to_string(s->line) + ":" + std::to_string(s->column);
+}
 
 std::string d(const Node& n);
+std::string dumpNode(const Node& n);
 
 const char* unaryName(UnaryOp op) {
     switch (op) {
@@ -26,7 +33,18 @@ std::string forPart(const Stmt* s) {
     return d(*s);
 }
 
+// d(): text of a node plus ":type" for expressions annotated by semantic analysis.
 std::string d(const Node& n) {
+    std::string text = dumpNode(n);
+    if (const auto* expr = dynamic_cast<const Expr*>(&n)) {
+        if (!expr->annotatedType.empty()) text += ":" + expr->annotatedType;
+        if (n.kind == NodeKind::Identifier) text += defTag(*expr);   // x:int@2:5
+    }
+    return text;
+}
+
+// dumpNode(): text of one node; children are printed through d() so each gets its own label.
+std::string dumpNode(const Node& n) {
     switch (n.kind) {
         case NodeKind::Program: {
             auto& p = static_cast<const Program&>(n);
@@ -101,11 +119,11 @@ std::string d(const Node& n) {
         case NodeKind::Identifier:   return static_cast<const Identifier&>(n).name;
         case NodeKind::ArrayAccess: {
             auto& a = static_cast<const ArrayAccess&>(n);
-            return "(Index " + a.name + " " + d(*a.index) + ")";
+            return "(Index " + a.name + defTag(a) + " " + d(*a.index) + ")";
         }
         case NodeKind::CallExpr: {
             auto& c = static_cast<const CallExpr&>(n);
-            std::string s = "(Call " + c.name;
+            std::string s = "(Call " + c.name + defTag(c);
             for (auto& a : c.args) s += " " + d(*a);
             return s + ")";
         }
