@@ -1,9 +1,10 @@
 // MiniC parser tests (no framework). Covers: AST shape, precedence/associativity,
 // dangling else, for/array/function forms, and syntax-error reporting + recovery.
-//
+
 // Build & run from the repository root:
 //   g++ -std=c++17 -Iinclude src/scanner.cpp src/parser.cpp src/ast_dump.cpp tests/parser_tests.cpp -o parser_tests
 //   ./parser_tests
+
 #include <iostream>
 #include <string>
 #include <vector>
@@ -238,6 +239,14 @@ int main() {
     err({"statement outside a function", "x = 5;\nint y;", 1, 1, 1, "expected a declaration", "(VarDecl int y)"});
     err({"broken function header; next function still parsed", "int f( { }\nint g() { return 1; }",
          1, 1, 8, "expected 'int' or 'bool'", "(Func int g"});
+    err({"missing '{' before function body is one error",
+         "int f() return 0; }\nint g() { return 1; }", 1, 1, 9, "expected '{' before function body", "(Func int g"});
+    err({"missing '{' keeps the whole body",
+         "int f(int a)\n    int x = a;\n    return x;\n}\n", 1, 2, 5, "expected '{'", "(Return x)"});
+    err({"prototype without body is one error, next function kept",
+         "int f();\nint g() { return 1; }", 1, 1, 8, "expected '{'", "(Func int g"});
+    err({"missing '}' before the next function: first message names the real cause",
+         "int f() {\n    return 1;\nint g() {\n    return 2;\n}\n", 2, 3, 6, "functions cannot be nested", ""});
     err({"errors in two different functions are both reported",
          "int f() { int x = ; }\nint g() { int y = ; }", 2, 1, -1, "expected an expression", "(Func int g"});
 
