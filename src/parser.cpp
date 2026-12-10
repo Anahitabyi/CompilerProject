@@ -69,6 +69,10 @@ private:
         return t;
     }
     void report(const Token& t, const std::string& msg) {
+        // Several enclosing constructs may hit the same problem (e.g. a missing '}'
+        // at end of file); report each position only once.
+        if (!errors_.empty() && errors_.back().line == t.line && errors_.back().column == t.column)
+            return;
         errors_.push_back({t.line, t.column, msg});
     }
     [[noreturn]] void fail(const Token& t, const std::string& msg) {
@@ -79,6 +83,26 @@ private:
         if (!at(cat))
             fail(cur(), "expected " + pretty(cat) + ", found " + found(cur()));
         return advance();
+    }
+
+    void expectCloseParen(const char* what) {
+        if (at("RPAREN")) { advance(); return; }
+        std::string msg;
+        if (at("ASSIGN"))
+            msg = std::string("expected ')' after ") + what +
+                  ", found '=' (assignment is a statement, not an expression; did you mean '=='?)";
+        else
+            msg = std::string("expected ')' after ") + what + ", found " + found(cur());
+        if (at("LBRACE")) { report(cur(), msg); return; }
+        fail(cur(), msg);
+    }
+
+    void expectSemicolon() {
+        if (at("SEMICOLON")) { advance(); return; }
+        std::string msg = "expected ';', found " + found(cur());
+        bool newLine = pos_ > 0 && toks_[pos_ - 1].line < cur().line;
+        if (newLine || atAny({"RBRACE", "EOF"})) { report(cur(), msg); return; }
+        fail(cur(), msg);
     }
     template <class T>
     static std::unique_ptr<T> make(const Token& t) {
@@ -94,11 +118,34 @@ private:
         return atAny({"KW_IF", "KW_WHILE", "KW_FOR", "KW_RETURN", "KW_PRINT", "KW_BREAK",
                       "KW_CONTINUE", "KW_INT", "KW_BOOL", "KW_FINAL"});
     }
+
     void syncStatement() {
+        int depth = 0;
         while (!at("EOF")) {
-            if (at("SEMICOLON")) { advance(); return; }
-            if (at("RBRACE")) return;
-            if (isStmtKeyword()) return;
+            if (depth == 0) {
+                if (at("SEMICOLON")) { advance(); return; }
+                if (at("RBRACE")) return;
+                if (isStmtKeyword()) return;
+            }
+            if (at("LBRACE")) ++depth;
+            else if (at("RBRACE")) {
+                --depth;
+                advance();
+                if (depth == 0) {
+                    if (at("SEMICOLON")) advance();
+                    return;
+                }
+                continue;
+            }
+            advance();
+        }
+    }
+
+    void skipInitList() {
+        int depth = 1;
+        while (!at("EOF") && !at("SEMICOLON")) {
+            if (at("LBRACE")) ++depth;
+            else if (at("RBRACE") && --depth == 0) { advance(); return; }
             advance();
         }
     }
@@ -160,7 +207,7 @@ private:
         }
     }
 
-    // VarRest -> ArraySuffix InitializerOpt SEMICOLON   (after "Type IDENT")
+    // VarRest -> ArraySuffix InitializerOpt SEMICOLON
     std::unique_ptr<VarDecl> parseVarRest(TypeKind ty, const Token& typeTok, const Token& name) {
         auto d = make<VarDecl>(typeTok);
         d->type = ty;
@@ -177,14 +224,19 @@ private:
             if (at("LBRACE")) {                       // ArrayInit
                 advance();
                 d->hasInitList = true;
-                d->initList.push_back(parseExpr());
-                while (at("COMMA")) { advance(); d->initList.push_back(parseExpr()); }
-                expect("RBRACE");
+                try {
+                    d->initList.push_back(parseExpr());
+                    while (at("COMMA")) { advance(); d->initList.push_back(parseExpr()); }
+                    expect("RBRACE");
+                } catch (SyntaxError&) {
+                    skipInitList();               
+                    throw;
+                }
             } else {
                 d->init = parseExpr();
             }
         }
-        expect("SEMICOLON");
+        expectSemicolon();
         return d;
     }
 
@@ -195,7 +247,7 @@ private:
         d->name = expect("IDENT").lexeme;
         expect("ASSIGN");
         d->init = parseExpr();
-        expect("SEMICOLON");
+        expectSemicolon();
         return d;
     }
 
@@ -208,7 +260,7 @@ private:
             f->params.push_back(parseParam());
             while (at("COMMA")) { advance(); f->params.push_back(parseParam()); }
         }
-        expect("RPAREN");
+        expectCloseParen("parameter list");
         f->body = parseBlock();
         return f;
     }
@@ -252,12 +304,12 @@ private:
         if (c == "KW_PRINT") return parsePrint();
         if (c == "KW_BREAK") {
             auto n = make<BreakStmt>(advance());
-            expect("SEMICOLON");
+            expectSemicolon();
             return n;
         }
         if (c == "KW_CONTINUE") {
             auto n = make<ContinueStmt>(advance());
-            expect("SEMICOLON");
+            expectSemicolon();
             return n;
         }
         if (c == "KW_FINAL") return parseConstDecl();
@@ -270,7 +322,7 @@ private:
         if (c == "LBRACE") return parseBlock();
         if (isExprStart(c)) {
             StmtPtr s = parseExprOrAssign();
-            expect("SEMICOLON");
+            expectSemicolon();
             return s;
         }
         fail(cur(), "expected a statement, found " + found(cur()));
@@ -282,7 +334,7 @@ private:
         auto n = make<IfStmt>(kw);
         expect("LPAREN");
         n->cond = parseExpr();
-        expect("RPAREN");
+        expectCloseParen("condition");
         n->thenBranch = parseStatement();
         if (at("KW_ELSE")) {              // greedy: else belongs to the nearest if
             advance();
@@ -296,7 +348,7 @@ private:
         auto n = make<WhileStmt>(kw);
         expect("LPAREN");
         n->cond = parseExpr();
-        expect("RPAREN");
+        expectCloseParen("condition");
         n->body = parseStatement();
         return n;
     }
@@ -326,7 +378,7 @@ private:
         if (!at("SEMICOLON")) n->cond = parseExpr();      // ExprOpt
         expect("SEMICOLON");
         if (!at("RPAREN")) n->post = parseForPost();      // ForPostOpt
-        expect("RPAREN");
+        expectCloseParen("for clauses");
         n->body = parseStatement();
         return n;
     }
@@ -384,7 +436,7 @@ private:
         Token kw = advance();
         auto n = make<ReturnStmt>(kw);
         if (!at("SEMICOLON")) n->value = parseExpr();
-        expect("SEMICOLON");
+        expectSemicolon();
         return n;
     }
 
@@ -392,7 +444,7 @@ private:
         Token kw = advance();
         auto n = make<PrintStmt>(kw);
         n->expr = parseExpr();
-        expect("SEMICOLON");
+        expectSemicolon();
         return n;
     }
 
@@ -421,7 +473,7 @@ private:
         return es;
     }
 
-    // ---------- expressions (each *Tail is a left-to-right loop, rule P3) ----------
+    // ---------- expressions (P3) ----------
     ExprPtr binary(const Token& op, ExprPtr l, ExprPtr r) {
         auto b = make<BinaryExpr>(op);
         b->op = op.lexeme;
