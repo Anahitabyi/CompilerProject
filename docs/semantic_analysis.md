@@ -41,6 +41,9 @@ if (!analyzer.analyze(*parseResult.ast)) {
 | `scopeLevel` | عمق حوزه هنگام تعریف؛ `0` یعنی سراسری |
 | `isArray`، `arraySize` | اطلاعات آرایه |
 | `hasInit` | آیا مقدار اولیه دارد |
+| `initExpr` | اشاره‌گر به عبارت مقدار اولیهٔ اسکالر در AST (در غیر این صورت `nullptr`) |
+| `initList` | اشاره‌گر به عناصر لیست مقدار اولیهٔ آرایه |
+| `constValue` | مقدار محاسبه‌شده، اگر مقدار اولیه عبارت ثابت باشد (`bool` به‌صورت `1`/`0`)؛ مثلاً برای `int g = 2 + 3 * 4;` برابر `14` |
 | `paramTypes` | فهرست نوع پارامترها (فقط تابع) |
 
 ### ۲.۲ ساختار `SymbolTable` و عملیات آن
@@ -133,7 +136,7 @@ if (!analyzer.analyze(*parseResult.ast)) {
 | `break` / `continue` | فقط داخل `for` یا `while` |
 | `return e;` | در تابع `void` ممنوع؛ در تابع غیر `void` نوع `e` برابر نوع تابع |
 | `return;` | فقط در تابع `void` |
-| `print e;` | `e` نباید `void` باشد؛ رشتهٔ لیترال فقط مستقیماً در `print` مجاز است |
+| `print e;` | `e` نباید `void` باشد؛ رشتهٔ لیترال فقط مستقیماً در `print` مجاز است (در جای دیگر، مثل `"hello";`، خطای `string literal is only allowed directly in 'print'`) |
 
 مثال‌ها از صورت پروژه:
 

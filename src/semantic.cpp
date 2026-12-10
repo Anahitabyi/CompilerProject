@@ -1,4 +1,5 @@
 #include "minic/semantic.hpp"
+#include <optional>
 #include <stdexcept>
 namespace minic {
 const char* const SemanticAnalyzer::kError = "error";
@@ -68,7 +69,7 @@ std::string SemanticAnalyzer::typeOf(Expr& e) {
                     report(*c.args[i], "argument " + std::to_string(i + 1) + " of call to '" + c.name +
                                        "': cannot pass '" + argTypes[i] + "' as '" + s->paramTypes[i] + "'");
         }
-        result = s->type;  
+        result = s->type;   
         break;
     }
     case NodeKind::UnaryExpr:  result = typeOfUnary(static_cast<UnaryExpr&>(e)); break;
@@ -78,7 +79,6 @@ std::string SemanticAnalyzer::typeOf(Expr& e) {
     e.annotatedType = result;
     return result;
 }
-
 std::string SemanticAnalyzer::typeOfUnary(UnaryExpr& e) {
     std::string t = typeOf(*e.operand);
     switch (e.op) {
@@ -101,11 +101,10 @@ std::string SemanticAnalyzer::typeOfUnary(UnaryExpr& e) {
     }
     }
 }
-
 std::string SemanticAnalyzer::typeOfBinary(BinaryExpr& e) {
     std::string l = typeOf(*e.left);
     std::string r = typeOf(*e.right);
-    if (l == kError || r == kError) return kError;  
+    if (l == kError || r == kError) return kError;   // هر دو طرف تحلیل شدند؛ خطای زنجیره‌ای نمی‌دهیم
     const std::string& op = e.op;
     auto bad = [&](const char* need) {
         report(e, "operator '" + op + "' requires " + need + " operands, got '" + l + "' and '" + r + "'");
@@ -139,15 +138,60 @@ void SemanticAnalyzer::checkAssignTypes(const std::string& to, const std::string
     if (to == kError || from == kError || to == from) return;
     report(at, "cannot assign '" + from + "' to '" + to + "'");
 }
-void SemanticAnalyzer::declareSymbol(const Node& at, const std::string& name, const std::string& type, SymbolKind kind, bool isArray, long long size, bool hasInit) {
+Symbol* SemanticAnalyzer::declareSymbol(const Node& at, const std::string& name, const std::string& type,
+                                        SymbolKind kind, bool isArray, long long size, bool hasInit) {
     Symbol s;
     s.name = name; s.type = type; s.kind = kind;
     s.line = at.line; s.column = at.column;
     s.isArray = isArray; s.arraySize = size; s.hasInit = hasInit;
     const Symbol* prev = nullptr;
-    if (!table_.declare(s, &prev))
+    Symbol* p = table_.declare(s, &prev);
+    if (!p)
         report(at, "redefinition of '" + name + "' (previously declared at " +
                    std::to_string(prev->line) + ":" + std::to_string(prev->column) + ")");
+    return p;
+}
+static std::optional<long long> evalConst(const Expr& e) {
+    switch (e.kind) {
+    case NodeKind::Literal: {
+        auto& l = static_cast<const Literal&>(e);
+        if (l.litKind == Literal::Kind::Bool) return l.text == "true" ? 1 : 0;
+        if (l.litKind == Literal::Kind::Int) {
+            try { return std::stoll(l.text); } catch (const std::exception&) { return std::nullopt; }
+        }
+        return std::nullopt;
+    }
+    case NodeKind::UnaryExpr: {
+        auto& u = static_cast<const UnaryExpr&>(e);
+        auto v = evalConst(*u.operand);
+        if (!v) return std::nullopt;
+        if (u.op == UnaryOp::Neg) return -*v;
+        if (u.op == UnaryOp::Not) return *v ? 0 : 1;
+        return std::nullopt;
+    }
+    case NodeKind::BinaryExpr: {
+        auto& b = static_cast<const BinaryExpr&>(e);
+        auto l = evalConst(*b.left);
+        auto r = evalConst(*b.right);
+        if (!l || !r) return std::nullopt;
+        const std::string& op = b.op;
+        if (op == "+") return *l + *r;
+        if (op == "-") return *l - *r;
+        if (op == "*") return *l * *r;
+        if (op == "/") return *r == 0 ? std::nullopt : std::optional<long long>(*l / *r);
+        if (op == "%") return *r == 0 ? std::nullopt : std::optional<long long>(*l % *r);
+        if (op == "<")  return *l < *r;
+        if (op == "<=") return *l <= *r;
+        if (op == ">")  return *l > *r;
+        if (op == ">=") return *l >= *r;
+        if (op == "==") return *l == *r;
+        if (op == "!=") return *l != *r;
+        if (op == "and") return (*l && *r) ? 1 : 0;
+        if (op == "or")  return (*l || *r) ? 1 : 0;
+        return std::nullopt;
+    }
+    default: return std::nullopt;
+    }
 }
 static bool isConstExpr(const Expr& e) {
     switch (e.kind) {
@@ -190,7 +234,13 @@ void SemanticAnalyzer::analyzeVarDecl(VarDecl& d) {
         else checkAssignTypes(declType, t, *d.init);
         checkGlobalConst(*d.init, d.name);
     }
-    declareSymbol(d, d.name, declType, SymbolKind::Variable, d.isArray, d.arraySize, d.init != nullptr || d.hasInitList);
+    Symbol* sym = declareSymbol(d, d.name, declType, SymbolKind::Variable, d.isArray, d.arraySize,
+                                d.init != nullptr || d.hasInitList);
+    if (sym) {                                       
+        sym->initExpr = d.init.get();
+        for (auto& e : d.initList) sym->initList.push_back(e.get());
+        if (d.init && !d.isArray) sym->constValue = evalConst(*d.init);
+    }
 }
 void SemanticAnalyzer::analyzeConstDecl(ConstDecl& d) {
     std::string declType = typeName(d.type);
@@ -200,7 +250,11 @@ void SemanticAnalyzer::analyzeConstDecl(ConstDecl& d) {
         checkAssignTypes(declType, typeOf(*d.init), *d.init);
         checkGlobalConst(*d.init, d.name);
     }
-    declareSymbol(d, d.name, declType, SymbolKind::Constant, false, 0, true);
+    Symbol* sym = declareSymbol(d, d.name, declType, SymbolKind::Constant, false, 0, true);
+    if (sym && d.init) {
+        sym->initExpr = d.init.get();
+        sym->constValue = evalConst(*d.init);
+    }
 }
 void SemanticAnalyzer::analyzeAssign(AssignStmt& s) {
     std::string tt = typeOf(*s.target);
@@ -215,10 +269,9 @@ void SemanticAnalyzer::checkCondition(Expr& cond, const char* what) {
     if (t != "bool" && t != kError)
         report(cond, std::string("condition of '") + what + "' must be 'bool', got '" + t + "'");
 }
-
 void SemanticAnalyzer::analyzeBody(Stmt& body) {
-    if (body.kind == NodeKind::Block) { analyzeNode(body); return; }   
-    table_.pushScope();                                              
+    if (body.kind == NodeKind::Block) { analyzeNode(body); return; }  
+    table_.pushScope();                                               
     analyzeNode(body);
     table_.popScope();
 }
@@ -232,7 +285,6 @@ void SemanticAnalyzer::analyzeFunction(FunctionDecl& f) {
     if (!sym)
         report(f, "redefinition of '" + f.name + "' (previously declared at " +
                   std::to_string(prev->line) + ":" + std::to_string(prev->column) + ")");
-
     table_.pushScope();                       
     for (auto& p : f.params)
         declareSymbol(*p, p->name, typeName(p->type), SymbolKind::Parameter, false, 0, true);
@@ -248,7 +300,7 @@ void SemanticAnalyzer::analyzeFor(ForStmt& s) {
     if (s.cond) checkCondition(*s.cond, "for");       
     if (s.post) analyzeNode(*s.post);
     ++loopDepth_;
-    analyzeBody(*s.body);                           
+    analyzeBody(*s.body);                             
     --loopDepth_;
     table_.popScope();
 }
@@ -265,8 +317,9 @@ void SemanticAnalyzer::analyzeReturn(ReturnStmt& s) {
         report(*s.value, "cannot return '" + vt + "' from function '" + fn + "' returning '" + rt + "'");
     }
 }
+
 void SemanticAnalyzer::analyzePrint(PrintStmt& s) {
-    std::string t = typeOf(*s.expr);      
+    std::string t = typeOf(*s.expr);       
     if (t == "void") report(*s.expr, "cannot print a value of type 'void'");
 }
 void SemanticAnalyzer::analyzeNode(Node& n) {
@@ -274,7 +327,12 @@ void SemanticAnalyzer::analyzeNode(Node& n) {
     case NodeKind::VarDecl:    analyzeVarDecl(static_cast<VarDecl&>(n)); break;
     case NodeKind::ConstDecl:  analyzeConstDecl(static_cast<ConstDecl&>(n)); break;
     case NodeKind::AssignStmt: analyzeAssign(static_cast<AssignStmt&>(n)); break;
-    case NodeKind::ExprStmt:   typeOf(*static_cast<ExprStmt&>(n).expr); break;
+    case NodeKind::ExprStmt: {
+        auto& s = static_cast<ExprStmt&>(n);
+        if (typeOf(*s.expr) == "string")             
+            report(*s.expr, "string literal is only allowed directly in 'print'");
+        break;
+    }
     case NodeKind::PrintStmt:  analyzePrint(static_cast<PrintStmt&>(n)); break;
     case NodeKind::Block: {
         table_.pushScope();

@@ -50,10 +50,11 @@ semantic_demo.exe tests/semantic/valid_all.mc
 semantic_demo.exe tests/semantic/err_types.mc
 ```
 
-Adding `--ast` at the end also prints the syntax tree:
+Optional flags (printed only after a successful analysis):
 
 ```
-semantic_demo.exe tests/semantic/valid_all.mc --ast
+semantic_demo.exe tests/semantic/valid_all.mc --ast        # syntax tree
+semantic_demo.exe tests/semantic/valid_all.mc --symbols    # symbol table
 ```
 
 In the Windows cmd shell, write paths with backslashes, for example `tests\semantic\valid_all.mc`.
