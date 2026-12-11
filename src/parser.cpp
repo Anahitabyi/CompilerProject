@@ -69,6 +69,10 @@ private:
         return t;
     }
     void report(const Token& t, const std::string& msg) {
+        // Several enclosing constructs may hit the same problem (e.g. a missing '}'
+        // at end of file); report each position only once.
+        if (!errors_.empty() && errors_.back().line == t.line && errors_.back().column == t.column)
+            return;
         errors_.push_back({t.line, t.column, msg});
     }
     [[noreturn]] void fail(const Token& t, const std::string& msg) {
@@ -79,6 +83,30 @@ private:
         if (!at(cat))
             fail(cur(), "expected " + pretty(cat) + ", found " + found(cur()));
         return advance();
+    }
+    // ')' closing an if/while/for/parameter list. If it is missing but the body '{'
+    // follows, record the error and carry on as if ')' had been there (no exception),
+    // so the body is still parsed and no cascade of follow-up errors appears.
+    void expectCloseParen(const char* what) {
+        if (at("RPAREN")) { advance(); return; }
+        std::string msg;
+        if (at("ASSIGN"))
+            msg = std::string("expected ')' after ") + what +
+                  ", found '=' (assignment is a statement, not an expression; did you mean '=='?)";
+        else
+            msg = std::string("expected ')' after ") + what + ", found " + found(cur());
+        if (at("LBRACE")) { report(cur(), msg); return; }
+        fail(cur(), msg);
+    }
+    // ';' ending a statement. If it is missing but the next token clearly starts
+    // something new (next line, '}' or end of file), record the error and continue
+    // as if ';' had been there, so the following statement is not swallowed.
+    void expectSemicolon() {
+        if (at("SEMICOLON")) { advance(); return; }
+        std::string msg = "expected ';', found " + found(cur());
+        bool newLine = pos_ > 0 && toks_[pos_ - 1].line < cur().line;
+        if (newLine || atAny({"RBRACE", "EOF"})) { report(cur(), msg); return; }
+        fail(cur(), msg);
     }
     template <class T>
     static std::unique_ptr<T> make(const Token& t) {
@@ -94,11 +122,46 @@ private:
         return atAny({"KW_IF", "KW_WHILE", "KW_FOR", "KW_RETURN", "KW_PRINT", "KW_BREAK",
                       "KW_CONTINUE", "KW_INT", "KW_BOOL", "KW_FINAL"});
     }
+    // After recovering from a broken statement, a directly following 'else' belongs to
+    // the statement we just threw away (e.g. "if (x = 5) {...} else {...}"); skip the
+    // keyword so it does not produce a second, misleading error.
+    void skipOrphanElse() {
+        if (at("KW_ELSE")) advance();
+    }
+    // Skip tokens until a statement boundary. Braces opened while skipping are
+    // matched, so the inside of a skipped '{ ... }' is never mistaken for the end
+    // of the enclosing block.
     void syncStatement() {
+        int depth = 0;
         while (!at("EOF")) {
-            if (at("SEMICOLON")) { advance(); return; }
-            if (at("RBRACE")) return;
-            if (isStmtKeyword()) return;
+            if (depth == 0) {
+                if (at("SEMICOLON")) { advance(); skipOrphanElse(); return; }
+                if (at("RBRACE")) return;
+                if (at("KW_ELSE")) { advance(); return; }
+                if (isStmtKeyword()) return;
+            }
+            if (at("LBRACE")) ++depth;
+            else if (at("RBRACE")) {
+                --depth;
+                advance();
+                if (depth == 0) {            // the skipped block is now fully closed
+                    if (at("SEMICOLON")) advance();   // e.g. the ';' after an initializer list
+                    skipOrphanElse();
+                    return;
+                }
+                continue;
+            }
+            advance();
+        }
+    }
+
+    // Error inside "= { ... }": skip to (and consume) the '}' that closes the list.
+    // Stops without consuming at ';' or EOF if the list was never closed.
+    void skipInitList() {
+        int depth = 1;
+        while (!at("EOF") && !at("SEMICOLON")) {
+            if (at("LBRACE")) ++depth;
+            else if (at("RBRACE") && --depth == 0) { advance(); return; }
             advance();
         }
     }
@@ -177,14 +240,19 @@ private:
             if (at("LBRACE")) {                       // ArrayInit
                 advance();
                 d->hasInitList = true;
-                d->initList.push_back(parseExpr());
-                while (at("COMMA")) { advance(); d->initList.push_back(parseExpr()); }
-                expect("RBRACE");
+                try {
+                    d->initList.push_back(parseExpr());
+                    while (at("COMMA")) { advance(); d->initList.push_back(parseExpr()); }
+                    expect("RBRACE");
+                } catch (SyntaxError&) {
+                    skipInitList();               // never let this list's '}' close an outer block
+                    throw;
+                }
             } else {
                 d->init = parseExpr();
             }
         }
-        expect("SEMICOLON");
+        expectSemicolon();
         return d;
     }
 
@@ -195,7 +263,7 @@ private:
         d->name = expect("IDENT").lexeme;
         expect("ASSIGN");
         d->init = parseExpr();
-        expect("SEMICOLON");
+        expectSemicolon();
         return d;
     }
 
@@ -208,8 +276,8 @@ private:
             f->params.push_back(parseParam());
             while (at("COMMA")) { advance(); f->params.push_back(parseParam()); }
         }
-        expect("RPAREN");
-        f->body = parseBlock();
+        expectCloseParen("parameter list");
+        f->body = parseBlock(true);
         return f;
     }
 
@@ -221,8 +289,18 @@ private:
     }
 
     // ---------- statements ----------
-    std::unique_ptr<Block> parseBlock() {
-        Token open = expect("LBRACE");
+    // recoverOpen (function bodies only): if '{' is missing but a statement clearly
+    // follows, record the error and parse the body as if '{' had been written, so the
+    // body and its closing '}' are not left behind as a second, bogus error.
+    std::unique_ptr<Block> parseBlock(bool recoverOpen = false) {
+        Token open = cur();
+        if (at("LBRACE")) {
+            advance();
+        } else if (recoverOpen && (isStmtKeyword() || isExprStart(cur().category))) {
+            report(cur(), "expected '{' before function body, found " + found(cur()));
+        } else {
+            expect("LBRACE");                 // throws
+        }
         auto b = make<Block>(open);
         while (!at("RBRACE") && !at("EOF")) {
             std::size_t start = pos_;
@@ -252,12 +330,12 @@ private:
         if (c == "KW_PRINT") return parsePrint();
         if (c == "KW_BREAK") {
             auto n = make<BreakStmt>(advance());
-            expect("SEMICOLON");
+            expectSemicolon();
             return n;
         }
         if (c == "KW_CONTINUE") {
             auto n = make<ContinueStmt>(advance());
-            expect("SEMICOLON");
+            expectSemicolon();
             return n;
         }
         if (c == "KW_FINAL") return parseConstDecl();
@@ -265,12 +343,14 @@ private:
             Token typeTok = cur();
             TypeKind ty = parseType();
             Token name = expect("IDENT");
+            if (at("LPAREN"))
+                fail(cur(), "unexpected '(': functions cannot be nested (is a '}' missing before this function?)");
             return parseVarRest(ty, typeTok, name);
         }
         if (c == "LBRACE") return parseBlock();
         if (isExprStart(c)) {
             StmtPtr s = parseExprOrAssign();
-            expect("SEMICOLON");
+            expectSemicolon();
             return s;
         }
         fail(cur(), "expected a statement, found " + found(cur()));
@@ -282,7 +362,7 @@ private:
         auto n = make<IfStmt>(kw);
         expect("LPAREN");
         n->cond = parseExpr();
-        expect("RPAREN");
+        expectCloseParen("condition");
         n->thenBranch = parseStatement();
         if (at("KW_ELSE")) {              // greedy: else belongs to the nearest if
             advance();
@@ -296,7 +376,7 @@ private:
         auto n = make<WhileStmt>(kw);
         expect("LPAREN");
         n->cond = parseExpr();
-        expect("RPAREN");
+        expectCloseParen("condition");
         n->body = parseStatement();
         return n;
     }
@@ -326,7 +406,7 @@ private:
         if (!at("SEMICOLON")) n->cond = parseExpr();      // ExprOpt
         expect("SEMICOLON");
         if (!at("RPAREN")) n->post = parseForPost();      // ForPostOpt
-        expect("RPAREN");
+        expectCloseParen("for clauses");
         n->body = parseStatement();
         return n;
     }
@@ -384,7 +464,7 @@ private:
         Token kw = advance();
         auto n = make<ReturnStmt>(kw);
         if (!at("SEMICOLON")) n->value = parseExpr();
-        expect("SEMICOLON");
+        expectSemicolon();
         return n;
     }
 
@@ -392,7 +472,7 @@ private:
         Token kw = advance();
         auto n = make<PrintStmt>(kw);
         n->expr = parseExpr();
-        expect("SEMICOLON");
+        expectSemicolon();
         return n;
     }
 

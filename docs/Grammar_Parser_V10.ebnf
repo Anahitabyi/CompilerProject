@@ -1,0 +1,104 @@
+(* ===================================================================
+   MiniC Version 10 - LL(1) Grammar for the recursive-descent parser
+   =================================================================== *)
+
+(* ---------- Program and declarations ---------- *)
+Program          ::= TopLevelDeclList EOF ;
+TopLevelDeclList ::= TopLevelDecl TopLevelDeclList | eps ;
+
+TopLevelDecl     ::= ConstDecl
+                   | KW_VOID IDENT FuncRest
+                   | Type IDENT TopRest ;
+TopRest          ::= FuncRest | VarRest ;
+
+Type             ::= KW_INT | KW_BOOL ;
+
+(* VarDecl = Type IDENT VarRest *)
+VarRest          ::= ArraySuffix InitializerOpt SEMICOLON ;
+ArraySuffix      ::= LBRACK INT_LITERAL RBRACK | eps ;
+InitializerOpt   ::= ASSIGN Initializer | eps ;
+Initializer      ::= Expr | ArrayInit ;
+ArrayInit        ::= LBRACE Expr ArrayInitTail RBRACE ;
+ArrayInitTail    ::= COMMA Expr ArrayInitTail | eps ;
+
+ConstDecl        ::= KW_FINAL Type IDENT ASSIGN Expr SEMICOLON ;
+
+(* FunctionDecl = ReturnType IDENT FuncRest *)
+FuncRest         ::= LPAREN ParamListOpt RPAREN Block ;
+ParamListOpt     ::= ParamList | eps ;
+ParamList        ::= Param ParamListTail ;
+ParamListTail    ::= COMMA Param ParamListTail | eps ;
+Param            ::= Type IDENT ;
+
+(* ---------- Blocks and statements ---------- *)
+Block            ::= LBRACE StatementList RBRACE ;
+StatementList    ::= Statement StatementList | eps ;
+
+Statement        ::= IfStatement | OtherStatement ;
+
+IfStatement      ::= KW_IF LPAREN Expr RPAREN Statement ElseOpt ;
+ElseOpt          ::= KW_ELSE Statement | eps ;      (* the ONE conflict, rule P1 *)
+
+OtherStatement   ::= Type IDENT VarRest
+                   | ConstDecl
+                   | ExprOrAssign SEMICOLON
+                   | WhileStmt
+                   | ForStmt
+                   | ReturnStmt
+                   | PrintStmt
+                   | BreakStmt
+                   | ContinueStmt
+                   | Block ;
+
+ExprOrAssign     ::= Expr AssignTail ;
+AssignTail       ::= ASSIGN Expr | eps ;
+
+WhileStmt        ::= KW_WHILE LPAREN Expr RPAREN Statement ;
+
+ForStmt          ::= KW_FOR LPAREN ForInitOpt SEMICOLON ExprOpt SEMICOLON ForPostOpt RPAREN Statement ;
+ForInitOpt       ::= ForInit | eps ;
+ForInit          ::= Type IDENT ForInitValueOpt
+                   | IDENT LValueTail ASSIGN Expr ;
+ForInitValueOpt  ::= ASSIGN Expr | eps ;
+LValueTail       ::= LBRACK Expr RBRACK | eps ;
+ExprOpt          ::= Expr | eps ;
+ForPostOpt       ::= ForPost | eps ;
+ForPost          ::= IDENT LValueTail PostTail        (* i++  i--  a[k]++  i = i + 2 *)
+                   | INC IDENT LValueTail             (* ++i  *)
+                   | DEC IDENT LValueTail ;           (* --i  *)
+PostTail         ::= INC | DEC | ASSIGN Expr ;
+
+ReturnStmt       ::= KW_RETURN ExprOpt SEMICOLON ;
+PrintStmt        ::= KW_PRINT Expr SEMICOLON ;
+BreakStmt        ::= KW_BREAK SEMICOLON ;
+ContinueStmt     ::= KW_CONTINUE SEMICOLON ;
+
+(* ---------- Expressions (left recursion removed) ---------- *)
+Expr             ::= OrExpr ;
+OrExpr           ::= AndExpr OrExprTail ;
+OrExprTail       ::= KW_OR AndExpr OrExprTail | eps ;
+AndExpr          ::= EqExpr AndExprTail ;
+AndExprTail      ::= KW_AND EqExpr AndExprTail | eps ;
+EqExpr           ::= RelExpr EqExprTail ;
+EqExprTail       ::= EQ RelExpr EqExprTail | NE RelExpr EqExprTail | eps ;
+RelExpr          ::= AddExpr RelExprTail ;
+RelExprTail      ::= LT AddExpr RelExprTail | LE AddExpr RelExprTail
+                   | GT AddExpr RelExprTail | GE AddExpr RelExprTail | eps ;
+AddExpr          ::= MulExpr AddExprTail ;
+AddExprTail      ::= PLUS MulExpr AddExprTail | MINUS MulExpr AddExprTail | eps ;
+MulExpr          ::= UnaryExpr MulExprTail ;
+MulExprTail      ::= STAR UnaryExpr MulExprTail | SLASH UnaryExpr MulExprTail
+                   | PERCENT UnaryExpr MulExprTail | eps ;
+UnaryExpr        ::= KW_NOT UnaryExpr | MINUS UnaryExpr
+                   | INC UnaryExpr | DEC UnaryExpr | PostfixExpr ;
+PostfixExpr      ::= Primary PostfixOpt ;
+PostfixOpt       ::= INC | DEC | eps ;
+Primary          ::= INT_LITERAL | STRING_LITERAL | KW_TRUE | KW_FALSE
+                   | IDENT IdentifierTail
+                   | LPAREN Expr RPAREN ;
+IdentifierTail   ::= LPAREN ArgListOpt RPAREN     (* call  *)
+                   | LBRACK Expr RBRACK           (* index *)
+                   | eps ;                        (* plain identifier *)
+ArgListOpt       ::= ArgList | eps ;
+ArgList          ::= Expr ArgListTail ;
+ArgListTail      ::= COMMA Expr ArgListTail | eps ;
