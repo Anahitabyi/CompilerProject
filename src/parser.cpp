@@ -84,7 +84,9 @@ private:
             fail(cur(), "expected " + pretty(cat) + ", found " + found(cur()));
         return advance();
     }
-    // ')' closing an if/while/for/parameter list. If it is missing but the body '{' follows, record the error and carry on as if ')' had been there (no exception), so the body is still parsed and no cascade of follow-up errors appears.
+    // ')' closing an if/while/for/parameter list. If it is missing but the body '{'
+    // follows, record the error and carry on as if ')' had been there (no exception),
+    // so the body is still parsed and no cascade of follow-up errors appears.
     void expectCloseParen(const char* what) {
         if (at("RPAREN")) { advance(); return; }
         std::string msg;
@@ -96,7 +98,9 @@ private:
         if (at("LBRACE")) { report(cur(), msg); return; }
         fail(cur(), msg);
     }
-    // ';' ending a statement. If it is missing but the next token clearly starts something new (next line, '}' or end of file), record the error and continue as if ';' had been there, so the following statement is not swallowed.
+    // ';' ending a statement. If it is missing but the next token clearly starts
+    // something new (next line, '}' or end of file), record the error and continue
+    // as if ';' had been there, so the following statement is not swallowed.
     void expectSemicolon() {
         if (at("SEMICOLON")) { advance(); return; }
         std::string msg = "expected ';', found " + found(cur());
@@ -118,13 +122,15 @@ private:
         return atAny({"KW_IF", "KW_WHILE", "KW_FOR", "KW_RETURN", "KW_PRINT", "KW_BREAK",
                       "KW_CONTINUE", "KW_INT", "KW_BOOL", "KW_FINAL"});
     }
-
-    // After recovering from a broken statement, a directly following 'else' belongs to the statement we just threw away (e.g. "if (x = 5) {...} else {...}"); skip the keyword so it does not produce a second, misleading error.
+    // After recovering from a broken statement, a directly following 'else' belongs to
+    // the statement we just threw away (e.g. "if (x = 5) {...} else {...}"); skip the
+    // keyword so it does not produce a second, misleading error.
     void skipOrphanElse() {
         if (at("KW_ELSE")) advance();
     }
-
-    // Skip tokens until a statement boundary. Braces opened while skipping are matched, so the inside of a skipped '{ ... }' is never mistaken for the end of the enclosing block.
+    // Skip tokens until a statement boundary. Braces opened while skipping are
+    // matched, so the inside of a skipped '{ ... }' is never mistaken for the end
+    // of the enclosing block.
     void syncStatement() {
         int depth = 0;
         while (!at("EOF")) {
@@ -271,7 +277,7 @@ private:
             while (at("COMMA")) { advance(); f->params.push_back(parseParam()); }
         }
         expectCloseParen("parameter list");
-        f->body = parseBlock();
+        f->body = parseBlock(true);
         return f;
     }
 
@@ -283,8 +289,18 @@ private:
     }
 
     // ---------- statements ----------
-    std::unique_ptr<Block> parseBlock() {
-        Token open = expect("LBRACE");
+    // recoverOpen (function bodies only): if '{' is missing but a statement clearly
+    // follows, record the error and parse the body as if '{' had been written, so the
+    // body and its closing '}' are not left behind as a second, bogus error.
+    std::unique_ptr<Block> parseBlock(bool recoverOpen = false) {
+        Token open = cur();
+        if (at("LBRACE")) {
+            advance();
+        } else if (recoverOpen && (isStmtKeyword() || isExprStart(cur().category))) {
+            report(cur(), "expected '{' before function body, found " + found(cur()));
+        } else {
+            expect("LBRACE");                 // throws
+        }
         auto b = make<Block>(open);
         while (!at("RBRACE") && !at("EOF")) {
             std::size_t start = pos_;
@@ -327,6 +343,8 @@ private:
             Token typeTok = cur();
             TypeKind ty = parseType();
             Token name = expect("IDENT");
+            if (at("LPAREN"))
+                fail(cur(), "unexpected '(': functions cannot be nested (is a '}' missing before this function?)");
             return parseVarRest(ty, typeTok, name);
         }
         if (c == "LBRACE") return parseBlock();
