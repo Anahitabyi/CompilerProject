@@ -65,7 +65,6 @@ static std::unique_ptr<FunctionDecl> fn(TypeKind rt, const char* n, std::vector<
     auto b = std::make_unique<Block>(); b->stmts = std::move(body); f->body = std::move(b);
     f->line = 1; f->column = 1; return f;
 }
-
 static StmtPtr forS(StmtPtr init, ExprPtr cond, StmtPtr post, StmtPtr body) {
     auto s = std::make_unique<ForStmt>(); s->init = std::move(init); s->cond = std::move(cond);
     s->post = std::move(post); s->body = std::move(body); return at(std::move(s), 3, 1);
@@ -81,108 +80,86 @@ static void declare(SemanticAnalyzer& a, const char* n, const char* t, SymbolKin
     Symbol s; s.name = n; s.type = t; s.kind = k; a.symbols().declare(s);
 }
 int main() {
-    { SemanticAnalyzer a;   
+    { SemanticAnalyzer a;                      
       auto e1 = lit(2); auto e2 = blit(true);
       CHECK(a.typeOf(*e1) == "int" && e1->annotatedType == "int");
       CHECK(a.typeOf(*e2) == "bool"); }
-
     { SemanticAnalyzer a; auto e = bin(">", lit(2), lit(3));      // 2 > 3 -> bool
       CHECK(a.typeOf(*e) == "bool"); CHECK(a.errors().empty()); }
-
     { SemanticAnalyzer a; auto e = bin("+", lit(1), blit(true));  // 1 + true -> خطا
       CHECK(a.typeOf(*e) == "error"); CHECK(a.errors().size() == 1);
       CHECK(hasError(a, "operator '+' requires 'int'"));
       CHECK(a.errors()[0].line == 1 && a.errors()[0].column == 3); }
-
     { SemanticAnalyzer a; auto e = bin("*", bin("+", lit(2), lit(3)), lit(4));  // (2+3)*4
       CHECK(a.typeOf(*e) == "int"); CHECK(a.errors().empty()); }
-
     { SemanticAnalyzer a; auto e = bin("and", bin("<", lit(1), lit(2)), un(UnaryOp::Not, blit(false)));
       CHECK(a.typeOf(*e) == "bool"); CHECK(a.errors().empty());
       auto bad = bin("or", lit(1), blit(true)); CHECK(a.typeOf(*bad) == "error"); }
-
     { SemanticAnalyzer a; auto e1 = bin("==", blit(true), blit(false)); CHECK(a.typeOf(*e1) == "bool");
       auto e2 = bin("==", lit(1), blit(true)); CHECK(a.typeOf(*e2) == "error");
       CHECK(hasError(a, "same type")); }
-
-    { SemanticAnalyzer a; declare(a, "x", "int");               // شناسه به تعریفش وصل می‌شود
+    { SemanticAnalyzer a; declare(a, "x", "int");               
       auto e = id("x");
       CHECK(a.typeOf(*e) == "int");
       auto* s = static_cast<const Symbol*>(e->symbol);
       CHECK(s && s == a.symbols().lookup("x")); }
-
-    { SemanticAnalyzer a; auto e = id("zzz");                   // تعریف‌ نشده
+    { SemanticAnalyzer a; auto e = id("zzz");                  
       CHECK(a.typeOf(*e) == "error"); CHECK(hasError(a, "undeclared identifier 'zzz'")); }
-
-    { SemanticAnalyzer a; declare(a, "x", "int");               // یک خطا، نه چندتا (بدون خطای زنجیره‌ای)
+    { SemanticAnalyzer a; declare(a, "x", "int");               
       auto e = bin("+", bin("+", id("x"), id("nope")), lit(1));
       a.typeOf(*e); CHECK(a.errors().size() == 1); }
-
     { SemanticAnalyzer a; auto e = un(UnaryOp::Neg, blit(true));
       CHECK(a.typeOf(*e) == "error"); CHECK(hasError(a, "operator '-'")); }
-
     { SemanticAnalyzer a; auto e = lit(0); static_cast<Literal&>(*e).text = "99999999999";
       CHECK(a.typeOf(*e) == "error"); CHECK(hasError(a, "too large")); }
-
-    { SemanticAnalyzer a;                                       // 5++ و ++ روی bool
+    { SemanticAnalyzer a;                                      
       auto e = un(UnaryOp::PostInc, lit(5)); CHECK(a.typeOf(*e) == "error"); CHECK(hasError(a, "must be a variable"));
       declare(a, "b", "bool"); auto e2 = un(UnaryOp::PreInc, id("b"));
       CHECK(a.typeOf(*e2) == "error"); CHECK(hasError(a, "requires 'int'")); }
-    { SemanticAnalyzer a; std::vector<StmtPtr> v;               // bool x = 1;  خطا
+    { SemanticAnalyzer a; std::vector<StmtPtr> v;               
       v.push_back(var(TypeKind::Bool, "x", lit(1))); runBlock(a, std::move(v));
       CHECK(a.errors().size() == 1); CHECK(hasError(a, "cannot assign 'int' to 'bool'")); }
-
-    { SemanticAnalyzer a; std::vector<StmtPtr> v;               // int x = 2 > 3;  خطا
+    { SemanticAnalyzer a; std::vector<StmtPtr> v;             
       v.push_back(var(TypeKind::Int, "x", bin(">", lit(2), lit(3)))); runBlock(a, std::move(v));
       CHECK(hasError(a, "cannot assign 'bool' to 'int'")); }
-
     { SemanticAnalyzer a; std::vector<StmtPtr> v;               // bool b = true; int y = b + 1;  خطا
       v.push_back(var(TypeKind::Bool, "b", blit(true)));
       v.push_back(var(TypeKind::Int, "y", bin("+", id("b"), lit(1)))); runBlock(a, std::move(v));
       CHECK(hasError(a, "operator '+'")); }
-
     { SemanticAnalyzer a; std::vector<StmtPtr> v;               // int x = 10; x = 20;  درست
       v.push_back(var(TypeKind::Int, "x", lit(10))); v.push_back(assign(id("x"), lit(20)));
       runBlock(a, std::move(v)); CHECK(a.errors().empty()); }
-
     { SemanticAnalyzer a; std::vector<StmtPtr> v;               // final int x = 10; x = 20;  خطا
       v.push_back(cnst(TypeKind::Int, "x", lit(10))); v.push_back(assign(id("x"), lit(20)));
       runBlock(a, std::move(v));
       CHECK(a.errors().size() == 1); CHECK(hasError(a, "cannot assign to constant 'x'")); }
-
-    { SemanticAnalyzer a; std::vector<StmtPtr> v;              
+    { SemanticAnalyzer a; std::vector<StmtPtr> v;               // x = true وقتی x از نوع int است
       v.push_back(var(TypeKind::Int, "x")); v.push_back(assign(id("x"), blit(true)));
       runBlock(a, std::move(v)); CHECK(hasError(a, "cannot assign 'bool' to 'int'")); }
-
-    { SemanticAnalyzer a; std::vector<StmtPtr> v;               // انتساب به تعریف‌ نشده
+    { SemanticAnalyzer a; std::vector<StmtPtr> v;               // انتساب به تعریف‌نشده
       v.push_back(assign(id("q"), lit(1))); runBlock(a, std::move(v));
       CHECK(a.errors().size() == 1); CHECK(hasError(a, "undeclared identifier 'q'")); }
-
     { SemanticAnalyzer a; std::vector<StmtPtr> v;               // تعریف دوباره
       v.push_back(var(TypeKind::Int, "x", nullptr, 1, 5)); v.push_back(var(TypeKind::Bool, "x", nullptr, 2, 5));
       runBlock(a, std::move(v));
       CHECK(a.errors().size() == 1); CHECK(hasError(a, "redefinition of 'x'")); CHECK(hasError(a, "1:5")); }
-
     { SemanticAnalyzer a; std::vector<StmtPtr> inner;           
       inner.push_back(var(TypeKind::Bool, "x", blit(true)));
       auto blk = std::make_unique<Block>(); blk->stmts = std::move(inner);
       std::vector<StmtPtr> v;
       v.push_back(var(TypeKind::Int, "x", lit(1))); v.push_back(std::move(blk));
-      v.push_back(assign(id("x"), lit(5)));                     
+      v.push_back(assign(id("x"), lit(5)));                 
       runBlock(a, std::move(v)); CHECK(a.errors().empty()); }
-
-    { SemanticAnalyzer a; std::vector<StmtPtr> v;               // int x = x;  (x هنوز تعریف نشده)
+    { SemanticAnalyzer a; std::vector<StmtPtr> v;               
       v.push_back(var(TypeKind::Int, "x", id("x"))); runBlock(a, std::move(v));
       CHECK(hasError(a, "undeclared identifier 'x'")); }
-
-    { SemanticAnalyzer a; std::vector<StmtPtr> v;               // آرایه: لیست مقدار اولیه
+    { SemanticAnalyzer a; std::vector<StmtPtr> v;             
       std::vector<ExprPtr> ok; ok.push_back(lit(1)); ok.push_back(lit(2)); ok.push_back(lit(3));
       v.push_back(arrDecl(TypeKind::Int, "a", 3, std::move(ok), true));
       v.push_back(assign(arr("a", lit(0)), lit(9)));
       runBlock(a, std::move(v)); CHECK(a.errors().empty());
-      auto* s = a.symbols().lookup("a"); CHECK(s == nullptr); }  // بعد از خروج از بلوک نامرئی
-
-    { SemanticAnalyzer a; std::vector<StmtPtr> v;               // لیست بلندتر، نوع عنصر غلط، اندیس bool، آرایه بدون اندیس
+      auto* s = a.symbols().lookup("a"); CHECK(s == nullptr); }  
+    { SemanticAnalyzer a; std::vector<StmtPtr> v;               
       std::vector<ExprPtr> big; big.push_back(lit(1)); big.push_back(lit(2)); big.push_back(lit(3));
       v.push_back(arrDecl(TypeKind::Int, "a", 2, std::move(big), true));
       std::vector<ExprPtr> badT; badT.push_back(blit(true));
@@ -192,14 +169,12 @@ int main() {
       runBlock(a, std::move(v));
       CHECK(hasError(a, "too many initializers")); CHECK(hasError(a, "cannot assign 'bool' to 'int'"));
       CHECK(hasError(a, "array index must be 'int'")); CHECK(hasError(a, "used without an index")); }
-
-    { SemanticAnalyzer a; Program p;                            // سراسری: مقدار اولیه ثابت
+    { SemanticAnalyzer a; Program p;                          
       p.decls.push_back(var(TypeKind::Int, "g", bin("+", lit(1), lit(2))));
-      p.decls.push_back(var(TypeKind::Int, "h", id("g")));       // ثابت نیست
+      p.decls.push_back(var(TypeKind::Int, "h", id("g")));       
       p.decls.push_back(cnst(TypeKind::Bool, "k", blit(true)));
       CHECK(!a.analyze(p)); CHECK(a.errors().size() == 1); CHECK(hasError(a, "constant expression"));
       CHECK(a.symbols().lookup("k")->isFinal()); }
-
     { SemanticAnalyzer a; auto e = SemanticError{4, 9, "cannot assign 'int' to 'bool'"};   // قالب خطا
       CHECK(e.format() == "Semantic error at 4:9: cannot assign 'int' to 'bool'"); }
     { SemanticAnalyzer a; Program p;                  // void demo() { int x = 2 + 3; print(x); }
@@ -211,29 +186,29 @@ int main() {
       auto* f = static_cast<FunctionDecl*>(p.decls[0].get());
       auto* vd = static_cast<VarDecl*>(f->body->stmts[0].get());
       auto* pr = static_cast<PrintStmt*>(f->body->stmts[1].get());
-      CHECK(vd->init->annotatedType == "int");                       // نوع جمع int
+      CHECK(vd->init->annotatedType == "int");                       
       CHECK(pr->expr->annotatedType == "int");
-      auto* s = static_cast<const Symbol*>(pr->expr->symbol);        // x به تعریفش وصل است
+      auto* s = static_cast<const Symbol*>(pr->expr->symbol);        
       CHECK(s && s->name == "x" && s->line == 1 && s->type == "int"); }
-    { SemanticAnalyzer a; Program p;                  // نسخهٔ دوم: bool x = 2 + 3;
+    { SemanticAnalyzer a; Program p;                 
       std::vector<StmtPtr> body;
       body.push_back(var(TypeKind::Bool, "x", bin("+", lit(2), lit(3))));
       body.push_back(prn(id("x")));
       p.decls.push_back(fn(TypeKind::Void, "demo", {}, std::move(body)));
       CHECK(!a.analyze(p)); CHECK(a.errors().size() == 1);
       CHECK(hasError(a, "cannot assign 'int' to 'bool'")); }
-    { SemanticAnalyzer a; std::vector<StmtPtr> v;     // if (1) -> خطا ; if (x > 0) -> درست
+    { SemanticAnalyzer a; std::vector<StmtPtr> v;     
       v.push_back(var(TypeKind::Int, "x", lit(1)));
       v.push_back(ifs(lit(1), blk({})));
       v.push_back(ifs(bin(">", id("x"), lit(0)), blk({})));
       runBlock(a, std::move(v));
       CHECK(a.errors().size() == 1); CHECK(hasError(a, "condition of 'if' must be 'bool', got 'int'")); }
-    { SemanticAnalyzer a; std::vector<StmtPtr> v;     
+    { SemanticAnalyzer a; std::vector<StmtPtr> v;  
       v.push_back(var(TypeKind::Int, "x", lit(1))); v.push_back(var(TypeKind::Bool, "b", blit(true)));
       v.push_back(whl(id("x"), blk({}))); v.push_back(whl(id("b"), blk({})));
       runBlock(a, std::move(v));
       CHECK(a.errors().size() == 1); CHECK(hasError(a, "condition of 'while'")); }
-    { SemanticAnalyzer a; std::vector<StmtPtr> v;     
+    { SemanticAnalyzer a; std::vector<StmtPtr> v;    
       v.push_back(ifs(id("nope"), blk({})));
       runBlock(a, std::move(v));
       CHECK(a.errors().size() == 1); CHECK(hasError(a, "undeclared")); }
@@ -242,18 +217,18 @@ int main() {
       v.push_back(ifs(bin(">", id("x"), lit(0)), assign(id("x"), lit(2)),
                       ifs(bin("<", id("x"), lit(0)), assign(id("x"), lit(3)), assign(id("x"), lit(4)))));
       runBlock(a, std::move(v)); CHECK(a.errors().empty()); }
-    { SemanticAnalyzer a; std::vector<StmtPtr> v;    
+    { SemanticAnalyzer a; std::vector<StmtPtr> v;     
       v.push_back(var(TypeKind::Bool, "c", blit(true)));
       v.push_back(ifs(id("c"), var(TypeKind::Int, "y", lit(1))));
       v.push_back(assign(id("y"), lit(2)));
       runBlock(a, std::move(v));
       CHECK(a.errors().size() == 1); CHECK(hasError(a, "undeclared identifier 'y'")); }
-    { SemanticAnalyzer a; std::vector<StmtPtr> v;     
+    { SemanticAnalyzer a; std::vector<StmtPtr> v;    
       v.push_back(var(TypeKind::Int, "x", lit(1))); v.push_back(var(TypeKind::Bool, "c", blit(true)));
       v.push_back(whl(id("c"), var(TypeKind::Bool, "x", blit(false))));
       v.push_back(assign(id("x"), lit(7)));
       runBlock(a, std::move(v)); CHECK(a.errors().empty()); }
-    { SemanticAnalyzer a; Program p;                  
+    { SemanticAnalyzer a; Program p;                
       std::vector<StmtPtr> body; body.push_back(prn(id("n")));
       p.decls.push_back(fn(TypeKind::Void, "f", {{TypeKind::Int, "n"}}, std::move(body)));
       p.decls.push_back(var(TypeKind::Int, "g", lit(1)));
@@ -265,11 +240,11 @@ int main() {
       std::vector<StmtPtr> body; body.push_back(var(TypeKind::Int, "n"));
       p.decls.push_back(fn(TypeKind::Void, "f", {{TypeKind::Int, "n"}}, std::move(body)));
       CHECK(!a.analyze(p)); CHECK(hasError(a, "redefinition of 'n'")); }
-    { SemanticAnalyzer a; Program p;                 
+    { SemanticAnalyzer a; Program p;                  
       p.decls.push_back(fn(TypeKind::Void, "f", {{TypeKind::Int, "n"}, {TypeKind::Bool, "n"}}, {}));
       p.decls.push_back(fn(TypeKind::Int, "f", {}, {}));
       CHECK(!a.analyze(p)); CHECK(a.errors().size() == 2); }
-    { SemanticAnalyzer a; Program p;                 
+    { SemanticAnalyzer a; Program p;                
       std::vector<ExprPtr> args; args.push_back(bin("-", id("n"), lit(1)));
       std::vector<StmtPtr> body;
       body.push_back(var(TypeKind::Int, "r", bin("*", id("n"), call("fact", std::move(args)))));
@@ -281,7 +256,7 @@ int main() {
       CHECK(m->annotatedType == "int" && m->right->annotatedType == "int");
       auto* cs = static_cast<const Symbol*>(m->right->symbol);
       CHECK(cs && cs->isFunction() && cs->name == "fact"); }
-    { SemanticAnalyzer a; Program p;                  
+    { SemanticAnalyzer a; Program p;                
       p.decls.push_back(fn(TypeKind::Void, "f", {}, {}));
       p.decls.push_back(var(TypeKind::Int, "x", lit(1)));
       std::vector<StmtPtr> body;
@@ -299,27 +274,27 @@ int main() {
       v.push_back(forS(nullptr, nullptr, nullptr, blk({})));
       v.push_back(forS(assign(id("i"), lit(0)), nullptr, assign(id("i"), bin("+", id("i"), lit(1))), blk({})));
       runBlock(a, std::move(v)); CHECK(a.errors().empty()); }
-    { SemanticAnalyzer a; std::vector<StmtPtr> v;     // شرط for از نوع int -> خطا
+    { SemanticAnalyzer a; std::vector<StmtPtr> v;     
       v.push_back(forS(nullptr, lit(1), nullptr, blk({})));
       runBlock(a, std::move(v)); CHECK(hasError(a, "condition of 'for' must be 'bool'")); }
-    { SemanticAnalyzer a; std::vector<StmtPtr> v;     // انتساب ناسازگار در init و ++ روی bool در post
+    { SemanticAnalyzer a; std::vector<StmtPtr> v;     
       v.push_back(var(TypeKind::Bool, "b", blit(true)));
       v.push_back(forS(var(TypeKind::Bool, "k", lit(0)), nullptr, exprS(un(UnaryOp::PostInc, id("b"))), blk({})));
       runBlock(a, std::move(v));
       CHECK(hasError(a, "cannot assign 'int' to 'bool'")); CHECK(hasError(a, "requires 'int'")); }
-    { SemanticAnalyzer a; std::vector<StmtPtr> v;     // i++ روی ثابت final داخل post
+    { SemanticAnalyzer a; std::vector<StmtPtr> v;     
       v.push_back(cnst(TypeKind::Int, "c", lit(1)));
       v.push_back(forS(nullptr, nullptr, exprS(un(UnaryOp::PostInc, id("c"))), blk({})));
       runBlock(a, std::move(v)); CHECK(hasError(a, "cannot assign to constant 'c'")); }
-    { SemanticAnalyzer a; std::vector<StmtPtr> v;     // متغیر بدنهٔ بدون آکولاد با i سرآیند هم‌نام: shadowing مجاز
+    { SemanticAnalyzer a; std::vector<StmtPtr> v;     
       v.push_back(forS(var(TypeKind::Int, "i", lit(0)), nullptr, nullptr, var(TypeKind::Bool, "i", blit(true))));
       runBlock(a, std::move(v)); CHECK(a.errors().empty()); }
-    { SemanticAnalyzer a; std::vector<StmtPtr> v;     // break / continue بیرون و داخل حلقه
+    { SemanticAnalyzer a; std::vector<StmtPtr> v;     
       v.push_back(brk()); v.push_back(cont());
       std::vector<StmtPtr> in; in.push_back(brk()); in.push_back(cont());
       v.push_back(forS(nullptr, nullptr, nullptr, blk(std::move(in))));
       v.push_back(var(TypeKind::Bool, "c", blit(true)));
-      std::vector<StmtPtr> w; w.push_back(ifs(id("c"), brk()));          // داخل if داخل while
+      std::vector<StmtPtr> w; w.push_back(ifs(id("c"), brk()));          
       v.push_back(whl(id("c"), blk(std::move(w))));
       v.push_back(brk());                                                 
       runBlock(a, std::move(v));
@@ -337,8 +312,8 @@ int main() {
       v.push_back(arrDecl(TypeKind::Int, "a", 3));
       v.push_back(assign(arr("a", lit(0)), blit(true)));                 
       v.push_back(var(TypeKind::Int, "s", lit(1)));
-      v.push_back(assign(arr("s", lit(0)), lit(1)));                   
-      v.push_back(arrDecl(TypeKind::Int, "z", 0));                      
+      v.push_back(assign(arr("s", lit(0)), lit(1)));                    
+      v.push_back(arrDecl(TypeKind::Int, "z", 0));                       
       v.push_back(var(TypeKind::Int, "q", arr("a", arr("a", lit(0)))));  
       runBlock(a, std::move(v));
       CHECK(hasError(a, "cannot assign 'bool' to 'int'")); CHECK(hasError(a, "'s' is not an array"));
@@ -352,7 +327,7 @@ int main() {
       v.push_back(std::move(ar));
       runBlock(a, std::move(v));
       CHECK(hasError(a, "initializer list for non-array")); CHECK(hasError(a, "cannot be initialized with a scalar")); }
-    { SemanticAnalyzer a; Program p;               
+    { SemanticAnalyzer a; Program p;                  
       p.decls.push_back(fn(TypeKind::Int, "f", {{TypeKind::Int, "a"}}, {}));
       std::vector<StmtPtr> body;
       std::vector<ExprPtr> a1; a1.push_back(blit(true));
@@ -365,18 +340,18 @@ int main() {
       CHECK(!a.analyze(p)); CHECK(a.errors().size() == 2);
       CHECK(hasError(a, "argument 1 of call to 'f': cannot pass 'bool' as 'int'"));
       CHECK(hasError(a, "expects 1 argument(s), got 2")); }
-    { SemanticAnalyzer a; Program p;                
+    { SemanticAnalyzer a; Program p;                 
       p.decls.push_back(fn(TypeKind::Int, "add", {{TypeKind::Int, "x"}, {TypeKind::Bool, "b"}}, {}));
       p.decls.push_back(fn(TypeKind::Void, "nothing", {}, {}));
       std::vector<StmtPtr> body;
       std::vector<ExprPtr> ok; ok.push_back(lit(1)); ok.push_back(blit(true));
       body.push_back(var(TypeKind::Int, "r", call("add", std::move(ok))));
-      body.push_back(var(TypeKind::Int, "bad", call("nothing")));        // void به int
+      body.push_back(var(TypeKind::Int, "bad", call("nothing")));        
       body.push_back(prn(call("nothing")));
       p.decls.push_back(fn(TypeKind::Void, "g", {}, std::move(body)));
       CHECK(!a.analyze(p)); CHECK(a.errors().size() == 2);
       CHECK(hasError(a, "cannot assign 'void' to 'int'")); CHECK(hasError(a, "cannot print a value of type 'void'")); }
-    { SemanticAnalyzer a; Program p;               
+    { SemanticAnalyzer a; Program p;                  
       std::vector<StmtPtr> b1; b1.push_back(ret(lit(1)));
       p.decls.push_back(fn(TypeKind::Void, "v1", {}, std::move(b1)));
       std::vector<StmtPtr> b2; b2.push_back(ret());
@@ -426,12 +401,30 @@ int main() {
       CHECK(x && x->constValue && *x->constValue == 1);
       CHECK(y && y->initExpr && !y->constValue);
       CHECK(z && z->initExpr && !z->constValue); }
-    { SemanticAnalyzer a; std::vector<StmtPtr> v;     // "hello";  -> خطا ؛ print("hello"); -> درست
+    { SemanticAnalyzer a; std::vector<StmtPtr> v;     
       v.push_back(exprS(strLit("\"hello\"")));
       v.push_back(prn(strLit("\"hello\"")));
       runBlock(a, std::move(v));
       CHECK(a.errors().size() == 1); CHECK(hasError(a, "only allowed directly in 'print'")); }
-
+    //evalConst: no overflow, no value when out of int range
+    { SemanticAnalyzer a; Program p;
+      p.decls.push_back(var(TypeKind::Int, "big",       // 2147483647 * 2147483647 * 3  (overflowed long long before)
+          bin("*", bin("*", lit(2147483647), lit(2147483647)), lit(3))));
+      p.decls.push_back(var(TypeKind::Int, "o1", bin("+", lit(2147483647), lit(1))));          // 2^31: out of range
+      p.decls.push_back(var(TypeKind::Int, "o2", bin("*", lit(2147483647), lit(2147483647)))); // out of range
+      p.decls.push_back(var(TypeKind::Int, "ok1", bin("-", lit(2147483647), lit(1))));         // 2147483646
+      p.decls.push_back(var(TypeKind::Int, "ok2", bin("-", un(UnaryOp::Neg, lit(2147483647)), lit(1))));  // -2147483648 fits
+      p.decls.push_back(var(TypeKind::Int, "o3", un(UnaryOp::Neg, bin("-", un(UnaryOp::Neg, lit(2147483647)), lit(1)))));  // 2^31
+      p.decls.push_back(var(TypeKind::Int, "o4", bin("/", bin("-", un(UnaryOp::Neg, lit(2147483647)), lit(1)), un(UnaryOp::Neg, lit(1)))));  // INT_MIN / -1
+      p.decls.push_back(var(TypeKind::Int, "dz", bin("/", lit(1), lit(0))));
+      p.decls.push_back(var(TypeKind::Bool, "cmp", bin(">", bin("*", lit(46341), lit(46341)), lit(0))));   // 2147488281 out of range -> no value
+      CHECK(a.analyze(p));                              // overflow in a constant initializer is not a semantic error
+      for (const char* n : {"big", "o1", "o2", "o3", "o4", "dz", "cmp"}) {
+          auto* s = a.symbols().lookup(n);
+          CHECK(s && s->initExpr && !s->constValue);    // expression kept, value not computed
+      }
+      CHECK(a.symbols().lookup("ok1")->constValue && *a.symbols().lookup("ok1")->constValue == 2147483646);
+      CHECK(a.symbols().lookup("ok2")->constValue && *a.symbols().lookup("ok2")->constValue == -2147483647LL - 1); }
     std::printf(failed ? "%d FAILED\n" : "all semantic tests passed\n", failed);
     return failed != 0;
 }
