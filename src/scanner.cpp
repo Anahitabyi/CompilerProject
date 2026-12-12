@@ -34,11 +34,12 @@ bool digit(char c) {
 ScanResult scanSource(const std::string& source, bool recover) {
     ScanResult result;
 
-    auto report = [&](const std::string& message) {
+    auto report = [&](int row, int col, const std::string& message) {
         if (!recover) {
-            throw std::runtime_error(message);
+            throw std::runtime_error(message + " at " + std::to_string(row) +
+                                     ":" + std::to_string(col));
         }
-        result.errors.push_back(message);
+        result.errors.push_back({row, col, message});
     };
     std::size_t pos = 0;
     int line = 1;
@@ -80,9 +81,7 @@ ScanResult scanSource(const std::string& source, bool recover) {
                 advance();
 
             if (pos == source.size()) {
-                report(
-                    "Unterminated comment at " + std::to_string(startLine) +
-                    ":" + std::to_string(startColumn));
+                report(startLine, startColumn, "Unterminated comment");
                 break;
             }
 
@@ -112,9 +111,7 @@ ScanResult scanSource(const std::string& source, bool recover) {
                 ++pos;
 
             if (pos == source.size() || source[pos] != '"') {
-                report(
-                    "Unterminated string at " + std::to_string(line) +
-                    ":" + std::to_string(column));
+                report(line, column, "Unterminated string");
                 column += static_cast<int>(pos - start);
                 continue;
             }
@@ -126,9 +123,11 @@ ScanResult scanSource(const std::string& source, bool recover) {
             if (symbol == symbols.end())
                 symbol = symbols.find(source.substr(pos, 1));
             if (symbol == symbols.end()) {
-                report(
-                    "Unexpected character at " + std::to_string(line) +
-                    ":" + std::to_string(column));
+                if (recover && c >= ' ' && c <= '~') {
+                    report(line, column, "Invalid character '" + std::string(1, c) + "'");
+                } else {
+                    report(line, column, "Unexpected character");
+                }
                 advance();
                 continue;
             }

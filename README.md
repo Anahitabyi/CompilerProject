@@ -203,7 +203,7 @@ Each token contains the following information:
 
 The scanner recognizes keywords, identifiers, literals, operators, and delimiters. It also handles whitespace and comments.
 
-When an invalid lexical construct is encountered, the scanner reports a lexical error with its source location and terminates lexical analysis.
+The demos collect lexical errors with their line and column and report them in source order.
 
 ### Build and run the scanner independently
 
@@ -429,7 +429,7 @@ The compiler distinguishes three categories of errors:
 | Syntax Error | Parser | Missing delimiters and invalid statement structure |
 | Semantic Error | Semantic Analyzer | Undeclared identifiers and incompatible types |
 
-The scanner terminates lexical analysis when a lexical error is encountered.
+The scanner skips invalid characters and resumes on the next line after an unterminated string. An unclosed block comment consumes the rest of the file. Parsing starts only if scanning succeeds.
 
 The parser attempts to recover from syntax errors and report additional errors when possible.
 

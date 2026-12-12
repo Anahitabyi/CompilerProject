@@ -73,10 +73,14 @@ g++ -std=c++17 -Iinclude src/scanner.cpp examples/scanner_demo.cpp -o scanner_de
 |---|---|
 | `demo_valid.mc` | Tokenized successfully through `EOF` at 5:1. |
 | `demo_type_error.mc` | Tokenized successfully through `EOF` at 5:1. The type mismatch is checked during semantic analysis. |
-| `bad_character.mc` | `Unexpected character at 1:9` |
-| `unclosed_comment.mc` | `Unterminated comment at 1:12` |
+| `bad_character.mc` | `Lexical error at 1:9: Invalid character '@'` |
+| `unclosed_comment.mc` | `Lexical error at 1:12: Unterminated comment` |
 
 ## Lexical error recovery
+
+Each LexicalError stores line, column and message separately.
+Identifiers use ASCII letters, digits and underscores. Columns count bytes.
+Outside strings and comments, a UTF-8 character may produce multiple errors.
 
 The demos use `scanWithRecovery(source)` to collect tokens and lexical errors
 in source order. The scanner skips invalid characters individually, resumes on

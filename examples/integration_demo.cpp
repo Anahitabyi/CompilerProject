@@ -22,7 +22,7 @@ int main(int argc, char* argv[]) {
         const auto scanResult = minic::scanWithRecovery(source);
         if (!scanResult.errors.empty()) {
             for (const auto& error : scanResult.errors) {
-                std::cerr << "Lexical error: " << error << '\n';
+                std::cerr << error.format() << '\n';
             }
             return 1;
         }

@@ -72,7 +72,7 @@ int main(int argc, char** argv) {
     const auto scanResult = minic::scanWithRecovery(ss.str());
     if (!scanResult.errors.empty()) {
         for (const auto& error : scanResult.errors) {
-            std::cout << "Lexical error: " << error << '\n';
+            std::cout << error.format() << '\n';
         }
         return 1;
     }

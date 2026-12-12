@@ -10,9 +10,20 @@ struct Token {
     int column;
 };
 
+struct LexicalError {
+    int line;
+    int column;
+    std::string message;
+
+    std::string format() const {
+        return "Lexical error at " + std::to_string(line) + ":" +
+               std::to_string(column) + ": " + message;
+    }
+};
+
 struct ScanResult {
     std::vector<Token> tokens;
-    std::vector<std::string> errors;
+    std::vector<LexicalError> errors;
 };
 
 ScanResult scanWithRecovery(const std::string& source);
