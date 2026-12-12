@@ -83,4 +83,18 @@ int main() {
     checkError(" /*abc", "Unterminated comment at 1:2");
     checkError("\"abc", "Unterminated string at 1:1");
     checkError("\"abc\n\"", "Unterminated string at 1:1");
+
+    const auto recovered = minic::scanWithRecovery("@#\"bad\r\nx /*");
+    const std::vector<std::string> expectedErrors = {
+        "Unexpected character at 1:1",
+        "Unexpected character at 1:2",
+        "Unterminated string at 1:3",
+        "Unterminated comment at 2:3"
+    };
+    if (recovered.errors != expectedErrors || recovered.tokens.size() != 2 ||
+        recovered.tokens[0].lexeme != "x" || recovered.tokens[0].line != 2 ||
+        recovered.tokens[0].column != 1 || recovered.tokens[1].category != "EOF") {
+        throw std::runtime_error("Incorrect scanner recovery");
+    }
+    checkError("@#", "Unexpected character at 1:1");
 }

@@ -69,16 +69,14 @@ int main(int argc, char** argv) {
         else if (a == "--symbols") showSymbols = true;
     }
 
-    std::vector<minic::Token> tokens;
-    try {
-        tokens = minic::scan(ss.str());
-    } catch (const std::exception& e) {
-        std::string msg = e.what();
-        if (msg.rfind("Lexical error", 0) != 0) msg = "Lexical error: " + msg;
-        std::cout << msg << "\n";
+    const auto scanResult = minic::scanWithRecovery(ss.str());
+    if (!scanResult.errors.empty()) {
+        for (const auto& error : scanResult.errors) {
+            std::cout << "Lexical error: " << error << '\n';
+        }
         return 1;
     }
-    minic::ParseResult r = minic::parse(tokens);
+    minic::ParseResult r = minic::parse(scanResult.tokens);
     if (!r.errors.empty()) {
         for (auto& e : r.errors)
             std::cout << "Syntax error at " << e.line << ":" << e.column << ": " << e.message << "\n";

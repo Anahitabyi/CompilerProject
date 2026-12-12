@@ -19,8 +19,14 @@ int main(int argc, char* argv[]) {
     try {
         const std::string source((std::istreambuf_iterator<char>(input)),
                                  std::istreambuf_iterator<char>());
-        const auto tokens = minic::scan(source);
-        const auto result = minic::parse(tokens);
+        const auto scanResult = minic::scanWithRecovery(source);
+        if (!scanResult.errors.empty()) {
+            for (const auto& error : scanResult.errors) {
+                std::cerr << "Lexical error: " << error << '\n';
+            }
+            return 1;
+        }
+        const auto result = minic::parse(scanResult.tokens);
         for (const auto& error : result.errors) {
             std::cerr << "Syntax error at " << error.line << ':' << error.column
                       << ": " << error.message << '\n';

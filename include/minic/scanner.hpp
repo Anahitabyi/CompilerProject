@@ -10,5 +10,11 @@ struct Token {
     int column;
 };
 
+struct ScanResult {
+    std::vector<Token> tokens;
+    std::vector<std::string> errors;
+};
+
+ScanResult scanWithRecovery(const std::string& source);
 std::vector<Token> scan(const std::string& source);
 }

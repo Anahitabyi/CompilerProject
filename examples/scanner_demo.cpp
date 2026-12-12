@@ -24,7 +24,14 @@ int main(int argc, char* argv[]) {
             source = argv[1];
         }
 
-        for (const auto& token : minic::scan(source)) {
+        const auto scanResult = minic::scanWithRecovery(source);
+        if (!scanResult.errors.empty()) {
+            for (const auto& error : scanResult.errors) {
+                std::cerr << "Lexical error: " << error << '\n';
+            }
+            return 1;
+        }
+        for (const auto& token : scanResult.tokens) {
             std::cout << token.category << " [" << token.lexeme << "] "
                       << token.line << ":" << token.column << '\n';
         }

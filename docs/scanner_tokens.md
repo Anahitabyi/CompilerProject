@@ -75,3 +75,11 @@ g++ -std=c++17 -Iinclude src/scanner.cpp examples/scanner_demo.cpp -o scanner_de
 | `demo_type_error.mc` | Tokenized successfully through `EOF` at 5:1. The type mismatch is checked during semantic analysis. |
 | `bad_character.mc` | `Unexpected character at 1:9` |
 | `unclosed_comment.mc` | `Unterminated comment at 1:12` |
+
+## Lexical error recovery
+
+The demos use `scanWithRecovery(source)` to collect tokens and lexical errors
+in source order. The scanner skips invalid characters individually, resumes on
+the next line after an unterminated string, and reaches end of file after an
+unterminated block comment. Parsing starts only if the error list is empty.
+The original `scan(source)` API still throws on the first lexical error.
