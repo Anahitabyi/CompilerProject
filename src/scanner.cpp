@@ -31,10 +31,16 @@ bool letter(char c) {
 bool digit(char c) {
     return c >= '0' && c <= '9';
 }
-}
+ScanResult scanSource(const std::string& source, bool recover) {
+    ScanResult result;
 
-std::vector<Token> scan(const std::string& source) {
-    std::vector<Token> tokens;
+    auto report = [&](int row, int col, const std::string& message) {
+        if (!recover) {
+            throw std::runtime_error(message + " at " + std::to_string(row) +
+                                     ":" + std::to_string(col));
+        }
+        result.errors.push_back({row, col, message});
+    };
     std::size_t pos = 0;
     int line = 1;
     int column = 1;
@@ -75,9 +81,8 @@ std::vector<Token> scan(const std::string& source) {
                 advance();
 
             if (pos == source.size()) {
-                throw std::runtime_error(
-                    "Unterminated comment at " + std::to_string(startLine) +
-                    ":" + std::to_string(startColumn));
+                report(startLine, startColumn, "Unterminated comment");
+                break;
             }
 
             advance();
@@ -106,9 +111,9 @@ std::vector<Token> scan(const std::string& source) {
                 ++pos;
 
             if (pos == source.size() || source[pos] != '"') {
-                throw std::runtime_error(
-                    "Unterminated string at " + std::to_string(line) +
-                    ":" + std::to_string(column));
+                report(line, column, "Unterminated string");
+                column += static_cast<int>(pos - start);
+                continue;
             }
 
             ++pos;
@@ -118,19 +123,32 @@ std::vector<Token> scan(const std::string& source) {
             if (symbol == symbols.end())
                 symbol = symbols.find(source.substr(pos, 1));
             if (symbol == symbols.end()) {
-                throw std::runtime_error(
-                    "Unexpected character at " + std::to_string(line) +
-                    ":" + std::to_string(column));
+                if (recover && c >= ' ' && c <= '~') {
+                    report(line, column, "Invalid character '" + std::string(1, c) + "'");
+                } else {
+                    report(line, column, "Unexpected character");
+                }
+                advance();
+                continue;
             }
             category = symbol->second;
             pos += symbol->first.size();
         }
 
-        tokens.push_back({category, source.substr(start, pos - start), line, column});
+        result.tokens.push_back({category, source.substr(start, pos - start), line, column});
         column += static_cast<int>(pos - start);
     }
 
-    tokens.push_back({"EOF", "", line, column});
-    return tokens;
+    result.tokens.push_back({"EOF", "", line, column});
+    return result;
 }
+} // namespace
+
+ScanResult scanWithRecovery(const std::string& source) {
+    return scanSource(source, true);
 }
+
+std::vector<Token> scan(const std::string& source) {
+    return scanSource(source, false).tokens;
+}
+} // namespace minic
