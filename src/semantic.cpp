@@ -151,13 +151,24 @@ Symbol* SemanticAnalyzer::declareSymbol(const Node& at, const std::string& name,
                    std::to_string(prev->line) + ":" + std::to_string(prev->column) + ")");
     return p;
 }
+// Value of a constant expression (literals and operators on literals); bool is 1/0.
+// Returns nullopt if the expression is not constant, if it divides by zero, or if any
+// intermediate result leaves the 32-bit int range. In that case the value is simply not
+// computed (the initializer expression stays available in Symbol::initExpr).
+// Every operand is already within int range (each step is checked), so the products and
+// sums below can never overflow long long.
+static bool fitsInt(long long v) { return v >= -2147483648LL && v <= 2147483647LL; }
+static std::optional<long long> checkedInt(long long v) {
+    if (!fitsInt(v)) return std::nullopt;
+    return v;
+}
 static std::optional<long long> evalConst(const Expr& e) {
     switch (e.kind) {
     case NodeKind::Literal: {
         auto& l = static_cast<const Literal&>(e);
         if (l.litKind == Literal::Kind::Bool) return l.text == "true" ? 1 : 0;
         if (l.litKind == Literal::Kind::Int) {
-            try { return std::stoll(l.text); } catch (const std::exception&) { return std::nullopt; }
+            try { return checkedInt(std::stoll(l.text)); } catch (const std::exception&) { return std::nullopt; }
         }
         return std::nullopt;
     }
@@ -165,7 +176,7 @@ static std::optional<long long> evalConst(const Expr& e) {
         auto& u = static_cast<const UnaryExpr&>(e);
         auto v = evalConst(*u.operand);
         if (!v) return std::nullopt;
-        if (u.op == UnaryOp::Neg) return -*v;
+        if (u.op == UnaryOp::Neg) return checkedInt(-*v);
         if (u.op == UnaryOp::Not) return *v ? 0 : 1;
         return std::nullopt;
     }
@@ -175,11 +186,11 @@ static std::optional<long long> evalConst(const Expr& e) {
         auto r = evalConst(*b.right);
         if (!l || !r) return std::nullopt;
         const std::string& op = b.op;
-        if (op == "+") return *l + *r;
-        if (op == "-") return *l - *r;
-        if (op == "*") return *l * *r;
-        if (op == "/") return *r == 0 ? std::nullopt : std::optional<long long>(*l / *r);
-        if (op == "%") return *r == 0 ? std::nullopt : std::optional<long long>(*l % *r);
+        if (op == "+") return checkedInt(*l + *r);
+        if (op == "-") return checkedInt(*l - *r);
+        if (op == "*") return checkedInt(*l * *r);
+        if (op == "/") return *r == 0 ? std::nullopt : checkedInt(*l / *r);
+        if (op == "%") return *r == 0 ? std::nullopt : checkedInt(*l % *r);
         if (op == "<")  return *l < *r;
         if (op == "<=") return *l <= *r;
         if (op == ">")  return *l > *r;
@@ -217,7 +228,6 @@ void SemanticAnalyzer::analyzeVarDecl(VarDecl& d) {
         report(d, "variable '" + d.name + "' cannot have type 'void'");
     if (d.isArray && d.arraySize <= 0)
         report(d, "size of array '" + d.name + "' must be greater than zero");
-
     if (d.hasInitList) {
         if (!d.isArray)
             report(d, "initializer list for non-array variable '" + d.name + "'");
@@ -270,7 +280,7 @@ void SemanticAnalyzer::checkCondition(Expr& cond, const char* what) {
         report(cond, std::string("condition of '") + what + "' must be 'bool', got '" + t + "'");
 }
 void SemanticAnalyzer::analyzeBody(Stmt& body) {
-    if (body.kind == NodeKind::Block) { analyzeNode(body); return; }  
+    if (body.kind == NodeKind::Block) { analyzeNode(body); return; }   
     table_.pushScope();                                               
     analyzeNode(body);
     table_.popScope();
@@ -297,10 +307,10 @@ void SemanticAnalyzer::analyzeFunction(FunctionDecl& f) {
 void SemanticAnalyzer::analyzeFor(ForStmt& s) {
     table_.pushScope();                               
     if (s.init) analyzeNode(*s.init);
-    if (s.cond) checkCondition(*s.cond, "for");       
+    if (s.cond) checkCondition(*s.cond, "for");      
     if (s.post) analyzeNode(*s.post);
     ++loopDepth_;
-    analyzeBody(*s.body);                             
+    analyzeBody(*s.body);                            
     --loopDepth_;
     table_.popScope();
 }
@@ -317,7 +327,6 @@ void SemanticAnalyzer::analyzeReturn(ReturnStmt& s) {
         report(*s.value, "cannot return '" + vt + "' from function '" + fn + "' returning '" + rt + "'");
     }
 }
-
 void SemanticAnalyzer::analyzePrint(PrintStmt& s) {
     std::string t = typeOf(*s.expr);       
     if (t == "void") report(*s.expr, "cannot print a value of type 'void'");
@@ -329,7 +338,7 @@ void SemanticAnalyzer::analyzeNode(Node& n) {
     case NodeKind::AssignStmt: analyzeAssign(static_cast<AssignStmt&>(n)); break;
     case NodeKind::ExprStmt: {
         auto& s = static_cast<ExprStmt&>(n);
-        if (typeOf(*s.expr) == "string")             
+        if (typeOf(*s.expr) == "string")            
             report(*s.expr, "string literal is only allowed directly in 'print'");
         break;
     }
