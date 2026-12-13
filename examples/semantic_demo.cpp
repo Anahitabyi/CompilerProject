@@ -72,19 +72,19 @@ int main(int argc, char** argv) {
     const auto scanResult = minic::scanWithRecovery(ss.str());
     if (!scanResult.errors.empty()) {
         for (const auto& error : scanResult.errors) {
-            std::cout << error.format() << '\n';
+            std::cerr << error.format() << '\n';
         }
         return 1;
     }
     minic::ParseResult r = minic::parse(scanResult.tokens);
     if (!r.errors.empty()) {
         for (auto& e : r.errors)
-            std::cout << "Syntax error at " << e.line << ":" << e.column << ": " << e.message << "\n";
+            std::cerr << "Syntax error at " << e.line << ":" << e.column << ": " << e.message << "\n";
         return 1;                                   // semantic analysis is skipped after syntax errors
     }
     minic::SemanticAnalyzer analyzer;
     if (!analyzer.analyze(*r.ast)) {
-        for (auto& e : analyzer.errors()) std::cout << e.format() << "\n";
+        for (auto& e : analyzer.errors()) std::cerr << e.format() << "\n";
         return 1;
     }
     // The tree is printed only AFTER the analysis, so annotatedType/symbol are already filled in.
