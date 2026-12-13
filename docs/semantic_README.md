@@ -77,6 +77,7 @@ Output:
 | `tests/semantic/err_final_array.mc` | Assignment to `final`, `bool` array index, array used without an index | 3 errors (lines 3, 5, 6) |
 | `tests/semantic/err_call_return.mc` | Invalid `return` statements and calls | 6 errors (lines 5, 8, 11 to 14) |
 | `tests/semantic/err_scope_loop.mc` | Redefinition, undeclared names, `break` outside a loop | 4 errors (lines 4, 5, 6, 9) |
+| `tests/semantic/err_before_decl_bounds.mc` | Use before declaration (variable and function), constant array index out of bounds | 4 errors (lines 4, 9, 10, 11) |
 
 ## Using the analyzer in code
 
