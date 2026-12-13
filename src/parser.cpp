@@ -83,7 +83,6 @@ private:
             fail(cur(), "expected " + pretty(cat) + ", found " + found(cur()));
         return advance();
     }
-
     void expectCloseParen(const char* what) {
         if (at("RPAREN")) { advance(); return; }
         std::string msg;
@@ -95,7 +94,6 @@ private:
         if (at("LBRACE")) { report(cur(), msg); return; }
         fail(cur(), msg);
     }
-
     void expectSemicolon() {
         if (at("SEMICOLON")) { advance(); return; }
         std::string msg = "expected ';', found " + found(cur());
@@ -117,11 +115,9 @@ private:
         return atAny({"KW_IF", "KW_WHILE", "KW_FOR", "KW_RETURN", "KW_PRINT", "KW_BREAK",
                       "KW_CONTINUE", "KW_INT", "KW_BOOL", "KW_FINAL"});
     }
-
     void skipOrphanElse() {
         if (at("KW_ELSE")) advance();
     }
-
     void syncStatement() {
         int depth = 0;
         while (!at("EOF")) {
@@ -136,7 +132,7 @@ private:
                 --depth;
                 advance();
                 if (depth == 0) {            // the skipped block is now fully closed
-                    if (at("SEMICOLON")) advance();   
+                    if (at("SEMICOLON")) advance();   // e.g. the ';' after an initializer list
                     skipOrphanElse();
                     return;
                 }
@@ -146,10 +142,9 @@ private:
         }
     }
 
-
-    void skipForHeader(std::size_t openPos) {
-        int depth = 0;
-        for (std::size_t i = openPos; i < toks_.size(); ++i) {
+    void skipForHeader(std::size_t from) {
+        int depth = 1;
+        for (std::size_t i = from; i < toks_.size(); ++i) {
             const std::string& c = toks_[i].category;
             if (c == "EOF") { pos_ = i; return; }
             if (c == "LPAREN") {
@@ -163,6 +158,21 @@ private:
         }
     }
 
+    bool closesBeforeOpening() const {
+        int depth = 0;
+        for (std::size_t i = pos_; i < toks_.size(); ++i) {
+            const std::string& c = toks_[i].category;
+            if (c == "LPAREN") {
+                ++depth;
+            } else if (c == "RPAREN") {
+                if (depth == 0) return true;
+                --depth;
+            } else if (c == "LBRACE" || c == "RBRACE" || c == "EOF") {
+                return false;
+            }
+        }
+        return false;
+    }
 
     void skipInitList() {
         int depth = 1;
@@ -186,11 +196,17 @@ private:
     // ---------- Program / declarations ----------
     std::unique_ptr<Program> parseProgram() {
         auto prog = make<Program>(cur());
+        bool panic = false;
         while (!at("EOF")) {
             std::size_t start = pos_;
+            std::size_t before = errors_.size();
+            bool declStart = isDeclStart();
             try {
                 prog->decls.push_back(parseTopLevelDecl());
+                panic = errors_.size() > before;
             } catch (SyntaxError&) {
+                if (panic && !declStart) errors_.resize(before);
+                panic = true;
                 if (pos_ == start) advance();
                 syncTopLevel();
             }
@@ -296,7 +312,6 @@ private:
     }
 
     // ---------- statements ----------
-
     std::unique_ptr<Block> parseBlock(bool recoverOpen = false) {
         Token open = cur();
         if (at("LBRACE")) {
@@ -391,8 +406,14 @@ private:
     StmtPtr parseFor() {
         Token kw = advance();
         auto n = make<ForStmt>(kw);
-        expect("LPAREN");
-        const std::size_t openPos = pos_ - 1;             // token index of the header's '('
+        if (at("LPAREN")) {
+            advance();
+        } else if (closesBeforeOpening()) {               // "for int i = 0; ...) { }"
+            report(cur(), "expected '(' after 'for', found " + found(cur()));
+        } else {
+            expect("LPAREN");                             // throws
+        }
+        const std::size_t headerPos = pos_;               // first token of the header
         try {
             // ForInitOpt
             if (atAny({"KW_INT", "KW_BOOL"})) {
@@ -417,7 +438,7 @@ private:
             if (!at("RPAREN")) n->post = parseForPost();      // ForPostOpt
             expectCloseParen("for clauses");
         } catch (SyntaxError&) {
-            skipForHeader(openPos);                           // error already recorded
+            skipForHeader(headerPos);                         // error already recorded
             if (atAny({"RBRACE", "EOF"})) {                   // no body left to parse
                 n->body = make<Block>(cur());
                 return n;

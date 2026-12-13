@@ -133,10 +133,12 @@ int main() {
     ok("postfix ++", M("i++;"), E("(ExprStmt (post++ i))"));
     ok("prefix --", M("--i;"), E("(ExprStmt (--pre i))"));
     ok("postfix on array element", M("a[0]++;"), E("(ExprStmt (post++ (Index a 0)))"));
+    ok("prefix ++ inside an expression", M("int r = ++x + 1;"), E("(VarDecl int r (+ (++pre x) 1))"));
     ok("local decls", M("int x = 1; bool b; final int c = 2; int a[2] = {1, 2};"),
        E("(VarDecl int x 1) (VarDecl bool b) (ConstDecl int c 2) (VarDecl int[2] a (init 1 2))"));
     ok("print", M("print 1 + 2;"), E("(Print (+ 1 2))"));
     ok("print string literal", M("print \"hi\";"), E("(Print \"hi\")"));
+    ok("print with a call", M("print f(1);"), E("(Print (Call f 1))"));
     ok("return with value", M("return x + 1;"), E("(Return (+ x 1))"));
     ok("return without value", M("return;"), E("(Return)"));
     ok("break and continue", M("while (true) { break; continue; }"),
@@ -163,6 +165,9 @@ int main() {
        E("(For (VarDecl int i) (< i 2) (--pre i) (Continue))"));
     ok("for with array element step", M("for (a[0] = 1; a[0] < 3; a[0]++) {}"),
        E("(For (Assign (Index a 0) 1) (< (Index a 0) 3) (post++ (Index a 0)) (Block))"));
+    ok("nested for loops", M("for (int i = 0; i < 2; i++) { for (int j = 0; j < 2; j++) { print j; } }"),
+       E("(For (VarDecl int i 0) (< i 2) (post++ i) (Block (For (VarDecl int j 0) (< j 2) (post++ j) "
+         "(Block (Print j)))))"));
 
     ok("function with params", "int add(int a, bool b) { return a; }",
        "(Program (Func int add (params (int a) (bool b)) (Block (Return a))))");
@@ -198,6 +203,71 @@ int main() {
     err({"missing ')' in for header",
          "int main() {\n    for (int i = 0; i < 3; i++ {\n        print i;\n    }\n    return 0;\n}\n",
          1, 2, -1, "after for clauses", "(Print i)"});
+    err({"missing ';' after for init is one error, body kept",
+         "int main() {\n    for (int i = 0 i < 3; i++) {\n        print i;\n    }\n    return 0;\n}\n",
+         1, 2, 20, "expected ';'", "(Print i)"});
+    err({"missing ';' after for init, statement after the loop kept",
+         "int main() {\n    for (int i = 0 i < 3; i++) {\n        print i;\n    }\n    return 0;\n}\n",
+         1, 2, 20, "expected ';'", "(Return 0)"});
+    err({"missing ';' after for condition is one error, body kept",
+         "int main() {\n    for (int i = 0; i < 3 i++) {\n        print i;\n    }\n    return 0;\n}\n",
+         1, 2, 27, "expected ';'", "(Print i)"});
+    err({"invalid step in for header is one error, body kept",
+         "int main() {\n    for (int i = 0; i < 3; 5) {\n        print i;\n    }\n    return 0;\n}\n",
+         1, 2, 28, "expected a loop step", "(Print i)"});
+    err({"unclosed '(' in for condition is one error, body kept",
+         "int main() {\n    for (int i = 0; i < (3; i++) {\n        print i;\n    }\n    return 0;\n}\n",
+         1, 2, 27, "expected ')'", "(Print i)"});
+    err({"for header error and a later error in its body are both reported",
+         "int main() {\n    for (int i = 0 i < 3; i++) {\n        print i\n    }\n    return 0;\n}\n",
+         2, 2, 20, "expected ';'", "(Return 0)"});
+    err({"for header error in the inner of two nested loops",
+         "int main() {\n    for (int i = 0; i < 2; i++) {\n        for (int j = 0 j < 2; j++) {\n"
+         "            print j;\n        }\n    }\n    return 0;\n}\n",
+         1, 3, -1, "expected ';'", "(Print j)"});
+    err({"for header cut off by end of file is reported once",
+         "int main() {\n    for (int i = 0", 1, 2, -1, "expected ';'", ""});
+    err({"two for headers each missing a ';' (one error per loop)",
+         "int main() {\n    for (int i = 0 i < 3; i++) { print i; }\n"
+         "    for (int j = 0 j < 3; j++) { print j; }\n    return 0;\n}\n",
+         2, 2, 20, "expected ';'", "(Print j)"});
+    err({"for(for(...: repeated 'for (' is one error, body kept",
+         "int main() {\n    for (for (int i = 0; i < 3; i++) {\n        print i;\n    }\n    return 0;\n}\n",
+         1, 2, 10, "expected ';'", "(Print i)"});
+    err({"for(for(...: repeated 'for (' keeps the statement after the loop",
+         "int main() {\n    for (for (int i = 0; i < 3; i++) {\n        print i;\n    }\n    return 0;\n}\n",
+         1, 2, 10, "expected ';'", "(Return 0)"});
+    err({"for(for(;;): inner header with empty parts",
+         "int main() {\n    for (for (;;) {\n        print i;\n    }\n    return 0;\n}\n",
+         1, 2, 10, "expected ';'", "(Return 0)"});
+    err({"'for for (': first 'for' lost, second loop kept",
+         "int main() {\n    for for (int i = 0; i < 3; i++) {\n        print i;\n    }\n    return 0;\n}\n",
+         1, 2, 9, "expected '('", "(For (VarDecl int i 0) (< i 3) (post++ i) (Block (Print i)))"});
+    err({"missing '(' after for is one error, whole loop kept",
+         "int main() {\n    for int i = 0; i < 3; i++) {\n        print i;\n    }\n    return 0;\n}\n",
+         1, 2, 9, "expected '(' after 'for'", "(For (VarDecl int i 0) (< i 3) (post++ i) (Block (Print i)))"});
+    err({"missing '(' after for, statement after the loop kept",
+         "int main() {\n    for int i = 0; i < 3; i++) {\n        print i;\n    }\n    return 0;\n}\n",
+         1, 2, 9, "expected '('", "(Return 0)"});
+    err({"'final' in a for init is not allowed",
+         "int main() {\n    for (final int i = 0; i < 3; i++) {\n        print i;\n    }\n    return 0;\n}\n",
+         1, 2, 10, "expected ';'", "(Print i)"});
+    err({"declaration with a comma is not in the grammar",
+         "int main() {\n    int x = 1, y = 2;\n    return 0;\n}\n", 1, 2, 14, "expected ';'", "(Return 0)"});
+    err({"'else' after a for loop without 'if'",
+         "int main() {\n    for (int i = 0; i < 3; i++) print i;\n    else print 2;\n    return 0;\n}\n",
+         1, 3, 5, "expected a statement", "(Return 0)"});
+    err({"'else' after a while loop without 'if'",
+         "int main() {\n    while (a) b = 1;\n    else b = 2;\n    return 0;\n}\n",
+         1, 3, 5, "expected a statement", "(Return 0)"});
+    err({"lost '{' of a block: leftover tokens at top level give one error",
+         "int main() {\n    if (a)\n        print 1;\n    }\n    return 0;\n}\n",
+         1, 5, 5, "expected a declaration", ""});
+    err({"lost '{' of an initializer list: leftover tokens give one error after the first",
+         "int main() {\n    int a[3] = 1, 2, 3};\n    print 1;\n    return 0;\n}\n",
+         1, 2, 17, "expected ';'", ""});
+    err({"junk at top level, then a valid function is still parsed",
+         "x = 5; y = 6;\nint g() { return 1; }", 1, 1, 1, "expected a declaration", "(Func int g"});
     err({"'=' used inside a condition",
          "int main() {\n    if (x = 5) { print 1; }\n    return 0;\n}\n", 1, 2, 11, "assignment", "(Return 0)"});
     err({"missing ';' then missing ')' (two independent errors)",
