@@ -246,6 +246,9 @@ int main() {
     err({"missing '(' after for is one error, whole loop kept",
          "int main() {\n    for int i = 0; i < 3; i++) {\n        print i;\n    }\n    return 0;\n}\n",
          1, 2, 9, "expected '(' after 'for'", "(For (VarDecl int i 0) (< i 3) (post++ i) (Block (Print i)))"});
+    err({"both '(' and ')' missing in a for header: loop structure kept",
+         "int main() {\n    for int i = 0; i < 3; i++ {\n        print i;\n    }\n    return 0;\n}\n",
+         2, 2, 9, "expected '(' after 'for'", "(For (VarDecl int i 0) (< i 3) (post++ i) (Block (Print i)))"});
     err({"missing '(' after for, statement after the loop kept",
          "int main() {\n    for int i = 0; i < 3; i++) {\n        print i;\n    }\n    return 0;\n}\n",
          1, 2, 9, "expected '('", "(Return 0)"});
@@ -263,9 +266,9 @@ int main() {
     err({"lost '{' of a block: leftover tokens at top level give one error",
          "int main() {\n    if (a)\n        print 1;\n    }\n    return 0;\n}\n",
          1, 5, 5, "expected a declaration", ""});
-    err({"lost '{' of an initializer list: leftover tokens give one error after the first",
+    err({"lost '{' of an initializer list: the first error is the real cause",
          "int main() {\n    int a[3] = 1, 2, 3};\n    print 1;\n    return 0;\n}\n",
-         1, 2, 17, "expected ';'", ""});
+         2, 2, 17, "expected ';'", ""});
     err({"junk at top level, then a valid function is still parsed",
          "x = 5; y = 6;\nint g() { return 1; }", 1, 1, 1, "expected a declaration", "(Func int g"});
     err({"'=' used inside a condition",
@@ -315,8 +318,24 @@ int main() {
          "int f(int a)\n    int x = a;\n    return x;\n}\n", 1, 2, 5, "expected '{'", "(Return x)"});
     err({"prototype without body is one error, next function kept",
          "int f();\nint g() { return 1; }", 1, 1, 8, "expected '{'", "(Func int g"});
-    err({"missing '}' before the next function: first message names the real cause",
-         "int f() {\n    return 1;\nint g() {\n    return 2;\n}\n", 2, 3, 6, "functions cannot be nested", ""});
+    err({"missing '}' before the next function is one error",
+         "int f() {\n    return 1;\nint g() {\n    return 2;\n}\n", 1, 3, 1, "functions cannot be nested", "(Func int g"});
+    err({"missing '}' before the next function keeps the first function",
+         "int f() {\n    return 0;\n\nint g() {\n    return 1;\n}\n", 1, 4, 1, "expected '}' before function 'g'",
+         "(Func int f (params) (Block (Return 0)))"});
+    err({"missing '}' of an inner block before the next function",
+         "int f() {\n    if (a) {\n        print 1;\nint g() {\n    return 1;\n}\n", 1, 4, 1,
+         "expected '}' before function 'g'", "(If a (Block (Print 1)))"});
+    err({"missing '}' before a void function",
+         "int f() {\n    return 0;\nvoid g() {\n}\n", 1, 3, 1, "expected '}' before function 'g'", "(Func void g"});
+    err({"missing '}' at end of file keeps the function",
+         "int main() {\n    print 1;\n", 1, 3, 1, "expected '}'", "(Print 1)"});
+    err({"independent error and a stray '}' are both reported",
+         "int f() {\n    int x = ;\n}\n}\n\nint g() {\n    return 1;\n}\n", 2, 2, 13, "expected an expression", "(Func int g"});
+    err({"stray '}' after a complete function is one error",
+         "int f() { return 0; }\n}\nint g() { return 1; }", 1, 2, 1, "expected a declaration", "(Func int g"});
+    err({"several stray tokens in a row are one error",
+         "int f() { return 0; }\nreturn 0; }\nint g() { return 1; }", 1, 2, 1, "expected a declaration", "(Func int g"});
     err({"errors in two different functions are both reported",
          "int f() { int x = ; }\nint g() { int y = ; }", 2, 1, -1, "expected an expression", "(Func int g"});
 

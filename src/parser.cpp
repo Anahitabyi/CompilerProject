@@ -83,6 +83,7 @@ private:
             fail(cur(), "expected " + pretty(cat) + ", found " + found(cur()));
         return advance();
     }
+
     void expectCloseParen(const char* what) {
         if (at("RPAREN")) { advance(); return; }
         std::string msg;
@@ -94,6 +95,7 @@ private:
         if (at("LBRACE")) { report(cur(), msg); return; }
         fail(cur(), msg);
     }
+
     void expectSemicolon() {
         if (at("SEMICOLON")) { advance(); return; }
         std::string msg = "expected ';', found " + found(cur());
@@ -115,9 +117,11 @@ private:
         return atAny({"KW_IF", "KW_WHILE", "KW_FOR", "KW_RETURN", "KW_PRINT", "KW_BREAK",
                       "KW_CONTINUE", "KW_INT", "KW_BOOL", "KW_FINAL"});
     }
+
     void skipOrphanElse() {
         if (at("KW_ELSE")) advance();
     }
+
     void syncStatement() {
         int depth = 0;
         while (!at("EOF")) {
@@ -158,8 +162,9 @@ private:
         }
     }
 
-    bool closesBeforeOpening() const {
-        int depth = 0;
+
+    bool headerLacksOpenParen() const {
+        int depth = 0, semicolons = 0;
         for (std::size_t i = pos_; i < toks_.size(); ++i) {
             const std::string& c = toks_[i].category;
             if (c == "LPAREN") {
@@ -167,8 +172,13 @@ private:
             } else if (c == "RPAREN") {
                 if (depth == 0) return true;
                 --depth;
-            } else if (c == "LBRACE" || c == "RBRACE" || c == "EOF") {
+            } else if (c == "SEMICOLON" && depth == 0) {
+                ++semicolons;
+            } else if (c == "RBRACE" || c == "EOF") {
                 return false;
+            } else if (c == "LBRACE") {
+                return atAny({"KW_INT", "KW_BOOL", "IDENT", "SEMICOLON"}) && semicolons >= 2 &&
+                       toks_[i - 1].category != "SEMICOLON";
             }
         }
         return false;
@@ -196,17 +206,21 @@ private:
     // ---------- Program / declarations ----------
     std::unique_ptr<Program> parseProgram() {
         auto prog = make<Program>(cur());
-        bool panic = false;
+        bool afterStray = false;
         while (!at("EOF")) {
             std::size_t start = pos_;
             std::size_t before = errors_.size();
             bool declStart = isDeclStart();
             try {
                 prog->decls.push_back(parseTopLevelDecl());
-                panic = errors_.size() > before;
+                afterStray = false;
             } catch (SyntaxError&) {
-                if (panic && !declStart) errors_.resize(before);
-                panic = true;
+                if (!declStart) {
+                    if (afterStray) errors_.erase(errors_.begin() + before, errors_.end());
+                    afterStray = true;
+                } else {
+                    afterStray = false;
+                }
                 if (pos_ == start) advance();
                 syncTopLevel();
             }
@@ -322,7 +336,14 @@ private:
             expect("LBRACE");                 // throws
         }
         auto b = make<Block>(open);
+        bool endedByFunction = false;
         while (!at("RBRACE") && !at("EOF")) {
+            if (atFunctionStart()) {          // "int g(" cannot start a statement: '}' is missing
+                report(cur(), "expected '}' before function '" + toks_[pos_ + 1].lexeme +
+                              "': functions cannot be nested");
+                endedByFunction = true;
+                break;
+            }
             std::size_t start = pos_;
             try {
                 b->stmts.push_back(parseStatement());
@@ -331,8 +352,15 @@ private:
                 syncStatement();
             }
         }
-        expect("RBRACE");
-        return b;
+        if (at("RBRACE")) advance();
+        else if (!endedByFunction) report(cur(), "expected '}', found " + found(cur()));
+        return b;      // the block (and its function) stays in the tree even if '}' is missing
+    }
+
+    // "int g(" / "bool g(" / "void g(": the start of a function declaration.
+    bool atFunctionStart() const {
+        return atAny({"KW_INT", "KW_BOOL", "KW_VOID"}) && pos_ + 2 < toks_.size() &&
+               toks_[pos_ + 1].category == "IDENT" && toks_[pos_ + 2].category == "LPAREN";
     }
 
     static bool isExprStart(const std::string& c) {
@@ -408,7 +436,7 @@ private:
         auto n = make<ForStmt>(kw);
         if (at("LPAREN")) {
             advance();
-        } else if (closesBeforeOpening()) {               // "for int i = 0; ...) { }"
+        } else if (headerLacksOpenParen()) {              // "for int i = 0; ...) { }"
             report(cur(), "expected '(' after 'for', found " + found(cur()));
         } else {
             expect("LPAREN");                             // throws
