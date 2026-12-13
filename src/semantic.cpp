@@ -350,8 +350,8 @@ void SemanticAnalyzer::analyzeFunction(FunctionDecl& f) {
     table_.pushScope();
     for (auto& p : f.params)
         declareSymbol(*p, p->name, typeName(p->type), SymbolKind::Parameter, false, 0, true);
-    const Symbol* saved = currentFunction_;   // remember it so return statements know their function
-    currentFunction_ = sym;
+    const Symbol* saved = currentFunction_;
+    currentFunction_ = sym ? sym : &fs;
     if (f.body) for (auto& st : f.body->stmts) analyzeNode(*st);
     currentFunction_ = saved;
     table_.popScope();
