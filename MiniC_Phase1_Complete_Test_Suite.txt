@@ -1,0 +1,1063 @@
+MINIC COMPILER – PHASE 1
+COMPLETE TEST SUITE AND EXPECTED OUTPUTS
+============================================================
+
+SECTION 1: VALID TEST CASES
+============================================================
+
+TEST 1 – BASIC VARIABLE DECLARATIONS AND ARITHMETIC
+
+INPUT:
+------------------------------------------------------------
+int main() {
+    int a = 10;
+    int b = 20;
+    int c = a + b * 2;
+    print c;
+    return 0;
+}
+
+EXPECTED OUTPUT:
+------------------------------------------------------------
+Compilation successful.
+Lexical errors: 0
+Syntax errors: 0
+Semantic errors: 0
+
+Symbol Table:
+main : function -> int
+a    : int
+b    : int
+c    : int
+
+AST:
+Program
+ └── FunctionDecl: main
+      └── Block
+           ├── VarDecl: a = 10
+           ├── VarDecl: b = 20
+           ├── VarDecl: c
+           │    └── BinaryExpr: +
+           │         ├── Identifier: a
+           │         └── BinaryExpr: *
+           │              ├── Identifier: b
+           │              └── Literal: 2
+           ├── PrintStmt: c
+           └── ReturnStmt: 0
+
+
+TEST 2 – BOOLEAN EXPRESSIONS AND CONDITIONS
+
+INPUT:
+------------------------------------------------------------
+int main() {
+    bool a = true;
+    bool b = false;
+
+    if (a and not b) {
+        print 1;
+    } else {
+        print 0;
+    }
+
+    return 0;
+}
+
+EXPECTED OUTPUT:
+------------------------------------------------------------
+Compilation successful.
+No errors.
+
+Types:
+a : bool
+b : bool
+a and not b : bool
+
+AST:
+IfStmt
+ ├── Condition: AndExpr
+ │    ├── Identifier: a
+ │    └── UnaryExpr: not
+ │         └── Identifier: b
+ ├── Then: PrintStmt(1)
+ └── Else: PrintStmt(0)
+
+
+TEST 3 – ARRAYS
+
+INPUT:
+------------------------------------------------------------
+int main() {
+    int a[3] = {1, 2, 3};
+    int x = a[0];
+    a[1] = 10;
+    print x;
+    return 0;
+}
+
+EXPECTED OUTPUT:
+------------------------------------------------------------
+Compilation successful.
+No errors.
+
+Symbol Table:
+main : function -> int
+a    : int[3]
+x    : int
+
+AST:
+VarDecl: a
+ └── ArrayInitializer
+      ├── 1
+      ├── 2
+      └── 3
+
+VarDecl: x
+ └── ArrayAccess
+      ├── Identifier: a
+      └── Index: 0
+
+AssignStmt
+ ├── ArrayAccess: a[1]
+ └── Literal: 10
+
+
+TEST 4 – FUNCTIONS AND RECURSION
+
+INPUT:
+------------------------------------------------------------
+int factorial(int n) {
+    if (n <= 1) {
+        return 1;
+    }
+    return n * factorial(n - 1);
+}
+
+int main() {
+    int result = factorial(5);
+    print result;
+    return 0;
+}
+
+EXPECTED OUTPUT:
+------------------------------------------------------------
+Compilation successful.
+No errors.
+
+Symbol Table:
+factorial : function(int) -> int
+    n     : int
+
+main      : function() -> int
+    result: int
+
+AST:
+Program
+ ├── FunctionDecl: factorial
+ │    ├── Parameter: n (int)
+ │    └── Block
+ │         ├── IfStmt
+ │         ├── ReturnStmt: 1
+ │         └── ReturnStmt
+ │              └── BinaryExpr: *
+ │                   ├── Identifier: n
+ │                   └── CallExpr: factorial
+ │                        └── BinaryExpr: -
+ │                             ├── Identifier: n
+ │                             └── Literal: 1
+ └── FunctionDecl: main
+      └── Block
+           ├── VarDecl: result
+           │    └── CallExpr: factorial(5)
+           ├── PrintStmt: result
+           └── ReturnStmt: 0
+
+
+TEST 5 – NESTED SCOPES AND SHADOWING
+
+INPUT:
+------------------------------------------------------------
+int main() {
+    int x = 10;
+
+    {
+        int x = 20;
+        print x;
+    }
+
+    print x;
+    return 0;
+}
+
+EXPECTED OUTPUT:
+------------------------------------------------------------
+Compilation successful.
+No errors.
+
+Scope 0:
+    main : function
+
+Scope 1:
+    x : int = 10
+
+Scope 2:
+    x : int = 20
+
+Shadowing: Allowed.
+Inner x shadows outer x.
+After leaving the inner scope, outer x becomes visible again.
+
+
+TEST 6 – FOR AND WHILE LOOPS
+
+INPUT:
+------------------------------------------------------------
+int main() {
+    int i = 0;
+    int sum = 0;
+
+    while (i < 5) {
+        sum = sum + i;
+        i++;
+    }
+
+    for (int j = 0; j < 3; j++) {
+        sum = sum + j;
+    }
+
+    print sum;
+    return 0;
+}
+
+EXPECTED OUTPUT:
+------------------------------------------------------------
+Compilation successful.
+No errors.
+
+Symbol Table:
+main : function -> int
+i    : int
+sum  : int
+
+For loop scope:
+j    : int
+
+AST:
+FunctionDecl: main
+ └── Block
+      ├── VarDecl: i = 0
+      ├── VarDecl: sum = 0
+      ├── WhileStmt
+      │    ├── Condition: i < 5
+      │    └── Block
+      │         ├── AssignStmt: sum = sum + i
+      │         └── ExprStmt: i++
+      ├── ForStmt
+      │    ├── Init: int j = 0
+      │    ├── Condition: j < 3
+      │    ├── Post: j++
+      │    └── AssignStmt: sum = sum + j
+      ├── PrintStmt: sum
+      └── ReturnStmt: 0
+
+
+TEST 7 – CONSTANTS, CONTINUE AND BREAK
+
+INPUT:
+------------------------------------------------------------
+int main() {
+    final int limit = 10;
+    int i = 0;
+
+    while (i < limit) {
+        i++;
+
+        if (i == 5) {
+            continue;
+        }
+
+        if (i == 8) {
+            break;
+        }
+
+        print i;
+    }
+
+    return 0;
+}
+
+EXPECTED OUTPUT:
+------------------------------------------------------------
+Compilation successful.
+No errors.
+
+Symbol Table:
+limit : final int
+i     : int
+
+AST:
+FunctionDecl: main
+ └── Block
+      ├── ConstDecl: limit = 10
+      ├── VarDecl: i = 0
+      └── WhileStmt
+           └── Block
+                ├── AssignStmt: i++
+                ├── IfStmt
+                │    └── ContinueStmt
+                ├── IfStmt
+                │    └── BreakStmt
+                └── PrintStmt: i
+
+Note: BreakStmt and ContinueStmt must be supported
+in the AST and grammar if these features are implemented.
+
+
+============================================================
+SECTION 2: SYNTAX ERROR TEST CASES
+============================================================
+
+TEST 8 – MISSING SEMICOLON
+
+INPUT:
+------------------------------------------------------------
+int main() {
+    int x = 10
+    return 0;
+}
+
+EXPECTED OUTPUT:
+------------------------------------------------------------
+SYNTAX ERROR
+
+Line 3:
+Expected ';' after variable declaration.
+Found: 'return'.
+
+Compilation failed.
+
+
+TEST 9 – MISSING CLOSING PARENTHESIS
+
+INPUT:
+------------------------------------------------------------
+int main() {
+    if (10 > 5 {
+        print 1;
+    }
+    return 0;
+}
+
+EXPECTED OUTPUT:
+------------------------------------------------------------
+SYNTAX ERROR
+
+Line 2:
+Expected ')' after condition.
+Found: '{'.
+
+Compilation failed.
+
+
+TEST 10 – INVALID EXPRESSION
+
+INPUT:
+------------------------------------------------------------
+int main() {
+    int x = 10 + * 5;
+    return 0;
+}
+
+EXPECTED OUTPUT:
+------------------------------------------------------------
+SYNTAX ERROR
+
+Line 2:
+Unexpected token '*'.
+Expected an expression after '+'.
+
+Compilation failed.
+
+
+TEST 11 – INVALID FUNCTION DECLARATION
+
+INPUT:
+------------------------------------------------------------
+int sum(int a, int b {
+    return a + b;
+}
+
+EXPECTED OUTPUT:
+------------------------------------------------------------
+SYNTAX ERROR
+
+Line 1:
+Expected ')' after parameter list.
+Found: '{'.
+
+Compilation failed.
+
+
+============================================================
+SECTION 3: LEXICAL ERROR TEST CASES
+============================================================
+
+TEST 12 – INVALID CHARACTER
+
+INPUT:
+------------------------------------------------------------
+int main() {
+    int x = 10 @ 5;
+    return 0;
+}
+
+EXPECTED OUTPUT:
+------------------------------------------------------------
+LEXICAL ERROR
+
+Line 2:
+Invalid character '@'.
+
+Compilation failed.
+
+
+TEST 13 – MALFORMED NUMERIC LITERAL / INVALID DECLARATION
+
+INPUT:
+------------------------------------------------------------
+int main() {
+    int 123abc = 10;
+    return 0;
+}
+
+EXPECTED OUTPUT:
+------------------------------------------------------------
+The lexer should either:
+
+1. Tokenize 123 as IntLit and abc as Ident,
+   after which the parser rejects the declaration;
+
+OR
+
+2. Report a malformed numeric literal if the
+   lexer explicitly enforces that rule.
+
+The exact behavior must match the documented
+lexical rules.
+
+Compilation failed.
+
+
+TEST 14 – SINGLE-LINE AND MULTI-LINE COMMENTS
+
+INPUT:
+------------------------------------------------------------
+int main() {
+    // Single-line comment
+
+    /*
+       Multi-line comment
+       Second line
+    */
+
+    int x = 10;
+    print x;
+    return 0;
+}
+
+EXPECTED OUTPUT:
+------------------------------------------------------------
+Compilation successful.
+
+Lexical errors: 0
+Syntax errors: 0
+Semantic errors: 0
+
+Comments ignored successfully.
+AST contains no comment nodes.
+
+
+============================================================
+SECTION 4: SEMANTIC ERROR TEST CASES
+============================================================
+
+TEST 15 – TYPE MISMATCH
+
+INPUT:
+------------------------------------------------------------
+int main() {
+    bool x = 10;
+    return 0;
+}
+
+EXPECTED OUTPUT:
+------------------------------------------------------------
+SEMANTIC ERROR
+
+Line 2:
+Cannot assign int to bool.
+
+Compilation failed.
+
+
+TEST 16 – UNDEFINED VARIABLE
+
+INPUT:
+------------------------------------------------------------
+int main() {
+    int x = 10;
+    y = x + 5;
+    return 0;
+}
+
+EXPECTED OUTPUT:
+------------------------------------------------------------
+SEMANTIC ERROR
+
+Line 3:
+Undefined variable 'y'.
+
+Compilation failed.
+
+
+TEST 17 – REDECLARATION IN THE SAME SCOPE
+
+INPUT:
+------------------------------------------------------------
+int main() {
+    int x = 10;
+    int x = 20;
+    return 0;
+}
+
+EXPECTED OUTPUT:
+------------------------------------------------------------
+SEMANTIC ERROR
+
+Line 3:
+Variable 'x' is already declared in this scope.
+
+Compilation failed.
+
+
+TEST 18 – ASSIGNMENT TO A CONSTANT
+
+INPUT:
+------------------------------------------------------------
+int main() {
+    final int x = 10;
+    x = 20;
+    return 0;
+}
+
+EXPECTED OUTPUT:
+------------------------------------------------------------
+SEMANTIC ERROR
+
+Line 3:
+Cannot assign to constant variable 'x'.
+
+Compilation failed.
+
+
+TEST 19 – INCORRECT FUNCTION ARGUMENT TYPES
+
+INPUT:
+------------------------------------------------------------
+int add(int a, int b) {
+    return a + b;
+}
+
+int main() {
+    int x = add(10, true);
+    return 0;
+}
+
+EXPECTED OUTPUT:
+------------------------------------------------------------
+SEMANTIC ERROR
+
+Line 7:
+Argument 2 of function 'add' has type bool.
+Expected type: int.
+
+Compilation failed.
+
+
+TEST 20 – INCORRECT RETURN TYPE
+
+INPUT:
+------------------------------------------------------------
+int calculate() {
+    return true;
+}
+
+int main() {
+    return 0;
+}
+
+EXPECTED OUTPUT:
+------------------------------------------------------------
+SEMANTIC ERROR
+
+Line 2:
+Return type mismatch.
+Function 'calculate' expects int but received bool.
+
+Compilation failed.
+
+
+TEST 21 – INVALID IF CONDITION
+
+INPUT:
+------------------------------------------------------------
+int main() {
+    int x = 10;
+
+    if (x) {
+        print x;
+    }
+
+    return 0;
+}
+
+EXPECTED OUTPUT:
+------------------------------------------------------------
+SEMANTIC ERROR
+
+Line 4:
+Condition of 'if' must be bool.
+Found: int.
+
+Compilation failed.
+
+
+TEST 22 – INVALID ARRAY INDEX
+
+INPUT:
+------------------------------------------------------------
+int main() {
+    int a[5];
+    a[true] = 10;
+    return 0;
+}
+
+EXPECTED OUTPUT:
+------------------------------------------------------------
+SEMANTIC ERROR
+
+Line 3:
+Array index must be of type int.
+Found: bool.
+
+Compilation failed.
+
+
+TEST 23 – INVALID RETURN IN VOID FUNCTION
+
+INPUT:
+------------------------------------------------------------
+void display() {
+    return 10;
+}
+
+int main() {
+    return 0;
+}
+
+EXPECTED OUTPUT:
+------------------------------------------------------------
+SEMANTIC ERROR
+
+Line 2:
+Void function 'display' cannot return a value.
+
+Compilation failed.
+
+
+============================================================
+SECTION 5: ADVANCED SEMANTIC TEST CASES
+============================================================
+
+TEST 24 – VARIABLE SHADOWING
+
+INPUT:
+------------------------------------------------------------
+int main() {
+    int x = 10;
+
+    {
+        bool x = true;
+        print x;
+    }
+
+    print x;
+    return 0;
+}
+
+EXPECTED OUTPUT:
+------------------------------------------------------------
+Compilation successful.
+
+Scope 1:
+    x : int
+
+Scope 2:
+    x : bool
+
+Shadowing: Allowed.
+Inner scope correctly hides outer variable.
+Outer variable restored after exiting inner scope.
+
+
+TEST 25 – USING VARIABLE BEFORE DECLARATION
+
+INPUT:
+------------------------------------------------------------
+int main() {
+    x = 10;
+    int x;
+    return 0;
+}
+
+EXPECTED OUTPUT:
+------------------------------------------------------------
+SEMANTIC ERROR
+
+Line 2:
+Variable 'x' used before declaration.
+
+Compilation failed.
+
+
+TEST 26 – WRONG NUMBER OF FUNCTION ARGUMENTS
+
+INPUT:
+------------------------------------------------------------
+int add(int a, int b) {
+    return a + b;
+}
+
+int main() {
+    int x = add(5);
+    return 0;
+}
+
+EXPECTED OUTPUT:
+------------------------------------------------------------
+SEMANTIC ERROR
+
+Line 7:
+Function 'add' expects 2 arguments but received 1.
+
+Compilation failed.
+
+
+TEST 27 – INVALID ARITHMETIC OPERATION
+
+INPUT:
+------------------------------------------------------------
+int main() {
+    bool a = true;
+    int x = a * 5;
+    return 0;
+}
+
+EXPECTED OUTPUT:
+------------------------------------------------------------
+SEMANTIC ERROR
+
+Line 3:
+Invalid arithmetic operation.
+Operator '*' cannot be applied to bool and int.
+
+Compilation failed.
+
+
+TEST 28 – INVALID USE OF VOID FUNCTION
+
+INPUT:
+------------------------------------------------------------
+void display() {
+    print 10;
+}
+
+int main() {
+    int x = display();
+    return 0;
+}
+
+EXPECTED OUTPUT:
+------------------------------------------------------------
+SEMANTIC ERROR
+
+Line 6:
+Cannot assign void expression to variable of type int.
+
+Compilation failed.
+
+
+============================================================
+SECTION 6: EXPECTED COMPILER OUTPUT FORMAT
+============================================================
+
+A. SUCCESSFUL COMPILATION
+------------------------------------------------------------
+
+MINIC COMPILER – PHASE 1
+
+[LEXICAL ANALYSIS]
+Tokens generated: 24
+Lexical errors: 0
+Status: PASSED
+
+[SYNTAX ANALYSIS]
+Parsing completed successfully.
+Syntax errors: 0
+Status: PASSED
+
+[ABSTRACT SYNTAX TREE]
+
+Program
+ └── FunctionDecl (int, main)
+      └── Block
+           ├── VarDecl (int, x)
+           │    └── Literal (10)
+           ├── PrintStmt
+           │    └── Identifier (x)
+           └── ReturnStmt
+                └── Literal (0)
+
+[SYMBOL TABLE]
+
+Name    Type       Scope       Entity
+------------------------------------------------
+main    int()      Global      Function
+x       int        Local       Variable
+
+[SEMANTIC ANALYSIS]
+Type checking completed.
+Semantic errors: 0
+Status: PASSED
+
+[FINAL RESULT]
+COMPILATION SUCCESSFUL
+
+Annotated AST generated successfully.
+
+
+B. FAILED COMPILATION
+------------------------------------------------------------
+
+MINIC COMPILER – PHASE 1
+
+[LEXICAL ANALYSIS]
+Status: PASSED
+
+[SYNTAX ANALYSIS]
+Status: PASSED
+
+[SEMANTIC ANALYSIS]
+
+ERROR at line 3, column 9:
+Cannot assign bool to int.
+
+ERROR at line 5, column 5:
+Undefined variable 'y'.
+
+Total errors: 2
+
+[FINAL RESULT]
+COMPILATION FAILED
+
+Annotated AST not generated as a valid
+final output because semantic errors exist.
+
+
+============================================================
+SECTION 7: IMPLEMENTATION CHECKLIST
+============================================================
+
+LEXER
+------------------------------------------------------------
+[ ] Recognizes all keywords.
+[ ] Recognizes identifiers and integer literals.
+[ ] Recognizes all operators.
+[ ] Recognizes delimiters.
+[ ] Handles single-line comments.
+[ ] Handles multi-line comments.
+[ ] Ignores whitespace and newlines.
+[ ] Reports invalid characters.
+[ ] Tracks line and column numbers.
+
+PARSER
+------------------------------------------------------------
+[ ] Variable declarations.
+[ ] Constant declarations.
+[ ] Array declarations and access.
+[ ] Function declarations and calls.
+[ ] Arithmetic expressions.
+[ ] Correct operator precedence.
+[ ] Boolean expressions.
+[ ] If/else statements.
+[ ] While loops.
+[ ] For loops.
+[ ] Return statements.
+[ ] Print statements.
+[ ] Break and continue (if supported).
+[ ] Reports missing semicolons.
+[ ] Reports missing parentheses.
+[ ] Performs syntax error recovery.
+
+SEMANTIC ANALYZER
+------------------------------------------------------------
+[ ] Detects undefined variables.
+[ ] Detects redeclarations.
+[ ] Supports nested scopes.
+[ ] Supports shadowing.
+[ ] Checks arithmetic expression types.
+[ ] Checks logical expression types.
+[ ] Checks assignment compatibility.
+[ ] Checks constant reassignment.
+[ ] Checks array index types.
+[ ] Checks array access.
+[ ] Checks function arguments.
+[ ] Checks function return types.
+[ ] Checks if and while conditions.
+[ ] Checks return statements.
+[ ] Detects use before declaration.
+
+AST AND SYMBOL TABLE
+------------------------------------------------------------
+[ ] Program node.
+[ ] VarDecl node.
+[ ] ConstDecl node.
+[ ] FunctionDecl node.
+[ ] Block node.
+[ ] AssignStmt node.
+[ ] IfStmt node.
+[ ] WhileStmt node.
+[ ] ForStmt node.
+[ ] ReturnStmt node.
+[ ] PrintStmt node.
+[ ] Literal node.
+[ ] Identifier node.
+[ ] UnaryExpr node.
+[ ] BinaryExpr node.
+[ ] CallExpr node.
+[ ] ArrayAccess node.
+[ ] BreakStmt and ContinueStmt (if supported).
+[ ] Stores variable types.
+[ ] Stores function signatures.
+[ ] Tracks nested scopes.
+[ ] Produces Annotated AST.
+
+
+============================================================
+SECTION 8: IMPORTANT SPECIFICATION NOTES
+============================================================
+
+1. BREAK AND CONTINUE:
+They appear in the keyword list but are missing
+from the Statement grammar. Their grammar rules
+and AST nodes should be added if implemented.
+
+2. ARRAY INITIALIZATION:
+The examples support:
+int a[3] = {1, 2, 3};
+
+However, the VarDecl grammar does not explicitly
+include array initializer lists. Extend the grammar.
+
+3. UNARY MINUS:
+The precedence table and grammar support unary
+minus. Make sure the parser handles expressions
+such as:
+int x = -10;
+
+4. FUNCTION CALLS:
+The extended Primary grammar supports function
+calls. Make sure CallExpr is implemented.
+
+5. VOID VARIABLES:
+Void should only be used as a function return type,
+not as a variable or parameter type.
+
+6. FOR LOOP INITIALIZATION:
+Clarify how the semicolon in VarDecl interacts
+with the two semicolons in ForStmt. Avoid consuming
+the same delimiter twice.
+
+7. PHASE 1 SCOPE:
+The compiler should produce an Annotated AST.
+It is NOT required to generate machine code,
+intermediate code, or execute the program.
+
+
+============================================================
+SECTION 9: RECOMMENDED FINAL DEMONSTRATION
+============================================================
+
+For the final presentation, demonstrate these five
+programs:
+
+1. Basic arithmetic and variable declarations.
+2. Arrays, loops, and nested scopes.
+3. Recursive factorial function.
+4. Type mismatch and undefined variable errors.
+5. Constant reassignment and incorrect function
+   arguments.
+
+These demonstrate the main components of the
+MiniC Front End.
+
+RECOMMENDED FILE ORGANIZATION:
+
+tests/
+    valid/
+        test01_basic.mc
+        test02_boolean.mc
+        test03_arrays.mc
+        test04_recursion.mc
+        test05_scopes.mc
+        test06_loops.mc
+        test07_constants.mc
+        test14_comments.mc
+        test24_shadowing.mc
+
+    syntax_errors/
+        test08_missing_semicolon.mc
+        test09_missing_parenthesis.mc
+        test10_invalid_expression.mc
+        test11_invalid_function.mc
+
+    lexical_errors/
+        test12_invalid_character.mc
+        test13_invalid_identifier.mc
+
+    semantic_errors/
+        test15_type_mismatch.mc
+        test16_undefined_variable.mc
+        test17_redeclaration.mc
+        test18_constant_assignment.mc
+        test19_argument_type.mc
+        test20_return_type.mc
+        test21_invalid_condition.mc
+        test22_array_index.mc
+        test23_void_return.mc
+        test25_use_before_declaration.mc
+        test26_argument_count.mc
+        test27_invalid_arithmetic.mc
+        test28_void_usage.mc
+
+============================================================
+END OF TEST SUITE
+============================================================
+
+NOTE:
+The expected messages are illustrative. Exact line/column
+numbers and AST formatting may differ in your implementation.
+The detected errors and semantic behavior should match.
+
+The compiler's Phase 1 output is an Annotated AST, not
+executable machine code.

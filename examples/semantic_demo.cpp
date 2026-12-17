@@ -63,10 +63,12 @@ int main(int argc, char** argv) {
     std::stringstream ss;
     ss << in.rdbuf();
     bool showAst = false, showSymbols = false;
+    bool force = false;
     for (int i = 2; i < argc; ++i) {
         std::string a = argv[i];
         if (a == "--ast") showAst = true;
         else if (a == "--symbols") showSymbols = true;
+        else if (a == "--force") force = true;
     }
 
     const auto scanResult = minic::scanWithRecovery(ss.str());
@@ -83,10 +85,27 @@ int main(int argc, char** argv) {
         return 1;                                   // semantic analysis is skipped after syntax errors
     }
     minic::SemanticAnalyzer analyzer;
-    if (!analyzer.analyze(*r.ast)) {
-        for (auto& e : analyzer.errors()) std::cerr << e.format() << "\n";
+    bool semanticOk = analyzer.analyze(*r.ast);
+
+if (!semanticOk) {
+    for (auto& e : analyzer.errors())
+        std::cerr << e.format() << "\n";
+
+    if (!force)
         return 1;
-    }
+}
+
+// Print AST and Symbol Table
+if (showAst)
+    std::cout << minic::dump(*r.ast) << "\n";
+
+if (showSymbols)
+    printSymbols(analyzer.symbols());
+
+if (semanticOk)
+    std::cout << "Semantic analysis OK\n";
+
+return semanticOk ? 0 : 1;
     // The tree is printed only AFTER the analysis, so annotatedType/symbol are already filled in.
     if (showAst) std::cout << minic::dump(*r.ast) << "\n";
     if (showSymbols) printSymbols(analyzer.symbols());
